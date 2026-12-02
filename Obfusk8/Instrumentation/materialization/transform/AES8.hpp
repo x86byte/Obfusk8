@@ -59,7 +59,7 @@ NOOPT
                 }
             }
 
-            constexpr uint32_t _obf_build_hash() {
+            static constexpr uint32_t _obf_build_hash() {
                 return k8_identity::BUILD_HASH;
             }
         #pragma endregion K8_OKI
