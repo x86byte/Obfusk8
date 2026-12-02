@@ -341,16 +341,13 @@ This project, Obfusk8, is an ongoing exploration into advanced C++ obfuscation t
 ### Special Thanks
 
 - <img src="https://github.com/sadMosquito.png?size=64" width="28" height="28" alt="sadMosquito" /> [sadMosquito](https://github.com/sadMosquito): reported issues via Discord and tested the project
-- <img src="https://github.com/ntdlll.png?size=64" width="28" height="28" alt="ntdlll" /> [ntdlll](https://github.com/ntdlll): fixed PE32 and PE32+ Debug Directory offsets and bounds checks in `obfuscate_pe.ps1`
-- <img src="https://github.com/eysap.png?size=64" width="28" height="28" alt="eysap" /> [eysap](https://github.com/eysap): fixed MSVC string literal character-type deduction in `AES8.hpp`
-- <img src="https://github.com/Dooomsickle.png?size=64" width="28" height="28" alt="Dooomsickle" /> [Dooomsickle](https://github.com/Dooomsickle): added internal linkage for compile-time hash and key helpers in `AES8.hpp`
-- <img src="https://github.com/stroofen.png?size=64" width="28" height="28" alt="stroofen" /> [stroofen](https://github.com/stroofen): early project contributions
 
 #### All Contributors
 
 <a href="https://github.com/x86byte/Obfusk8/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=x86byte/Obfusk8" alt="Obfusk8 Contributors" />
 </a>
+
 
 **Disclaimer**
 Obfuscation is a layer of defense, not a foolproof solution. Determined attackers with sufficient skill and time can often reverse engineer obfuscated code. Obfusk8 aims to significantly raise the bar for such efforts. Use in conjunction with other security measures.
