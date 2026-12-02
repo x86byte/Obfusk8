@@ -125,7 +125,7 @@ NOOPT
                 }
             }
 
-            constexpr array<uint8_t, 16> _k8_expand_key(uint32_t seed, uint8_t k0, uint8_t k1, uint8_t k2, uint8_t k3) {
+            static constexpr array<uint8_t, 16> _k8_expand_key(uint32_t seed, uint8_t k0, uint8_t k1, uint8_t k2, uint8_t k3) {
                 uint8_t ks[4] = { k0, k1, k2, k3 };
                 array<uint8_t, 16> key{};
                 uint32_t x = seed ^ 0x5A17C9E3u;
