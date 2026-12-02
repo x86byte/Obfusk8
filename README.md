@@ -15,7 +15,7 @@
 6. [Usage](#usage)
 7. [Building](#building)
 8. [Demo](#demo)
-9. [contribution & Feedback](#contribution--feedback)
+9. [Contribution & Feedback](#contribution--feedback)
 ---
 
 
@@ -325,16 +325,18 @@ Obfusk8 includes a post-build script to further harden the compiled binary by re
     The script modifies the binary in-place. No backup is created.
 
 ### Demo
-   [[Obfusk8: C++17-Based Obfuscation Library - IDA pro Graph View] ~Video Demo](https://youtu.be/B9g4KSg3tHQ)
 
+[![Obfusk8: C++17-Based Obfuscation Library - IDA Pro Graph View](https://img.youtube.com/vi/B9g4KSg3tHQ/hqdefault.jpg)](https://youtu.be/B9g4KSg3tHQ)
 
-### contribution & Feedback
+[Watch the Obfusk8 IDA Pro Graph View Demo on YouTube](https://youtu.be/B9g4KSg3tHQ)
 
-This project, Obfusk8, is an ongoing exploration into advanced C++ obfuscation techniques. The current version lays a strong foundation with a multitude of interwoven strategies.
+### Contribution & Feedback
 
-*   **Your Feedback is Invaluable**: As the developer of Obfusk8, I am keenly interested in your perspective, insights, and any feedback you might have. Whether it's suggestions for new features, improvements to existing techniques, reports of successful (or unsuccessful) reverse engineering attempts against code protected by Obfusk8, or general thoughts on the library's usability and effectiveness.
-*   **Contribution**: all contributions are welcome and highly appreciated. This project thrives on community input and real-world testing to push its boundaries and become an even more formidable tool for code protection. Please feel free to share your thoughts, raise issues, or contribute to its evolution!.
-      *    **[How to contribute Obfusk8?](https://opensource.guide/how-to-contribute/)**
+This project, Obfusk8, is an ongoing exploration into advanced C++ obfuscation techniques. Community feedback, real-world testing, and code contributions are welcome.
+
+*   **Contributing Guide**: See [CONTRIBUTING.md](CONTRIBUTING.md) for build steps, local verification commands (`Obfusk8/tests/run_tests.ps1`), and pull request guidelines.
+*   **Open Tasks**: Browse the open [`help wanted` issues](https://github.com/x86byte/Obfusk8/labels/help%20wanted) to pick up a task.
+*   **Security Reporting**: Follow [SECURITY.md](SECURITY.md) when reporting vulnerabilities or recovery bypasses.
 
 ### Special Thanks
 
