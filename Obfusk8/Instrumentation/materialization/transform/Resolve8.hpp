@@ -104,49 +104,33 @@ NOOPT
     // ------------------------------------------------
     #pragma endregion MBA_OFF
     
-    constexpr uint32_t _TIME_SEED = ((__TIME__[7] - '0') * 1 + (__TIME__[6] - '0') * 10 +
-                                     (__TIME__[4] - '0') * 60 + (__TIME__[3] - '0') * 600 +
-                                     (__TIME__[1] - '0') * 3600 + (__TIME__[0] - '0') * 36000);
-
-    constexpr uint32_t HASH_IV =
-        (aes_constexpr::sbox[(_TIME_SEED & 0xFF)] << 24) |
-        (aes_constexpr::sbox[((_TIME_SEED >> 8) & 0xFF)] << 16) |
-        (aes_constexpr::sbox[((_TIME_SEED >> 16) & 0xFF)] << 8) |
-        (aes_constexpr::sbox[((_TIME_SEED >> 24) & 0xFF)]);
-    
     __forceinline uintptr_t calc_offset_aes(uintptr_t target_offset)
     {
-        volatile uintptr_t seed = _TIME_SEED & 0xFF;
-        volatile uintptr_t sbox_val = aes_constexpr::sbox[seed];
-        volatile uintptr_t enc_val = VALID_OBF_MBA_XOR(VALID_OBF_MBA_ADD(target_offset, seed), sbox_val);
-        return VALID_OBF_MBA_SUB(VALID_OBF_MBA_XOR(enc_val, sbox_val), seed);
+        volatile uintptr_t key = (uintptr_t)(k8_identity::HASH_IV & 0xFFu);
+        volatile uintptr_t enc_val = VALID_OBF_MBA_XOR(VALID_OBF_MBA_ADD(target_offset, key), key);
+        return VALID_OBF_MBA_SUB(VALID_OBF_MBA_XOR(enc_val, key), key);
     }
+
     __forceinline uint32_t runtime_hash_aes(const char* str)
     {
-        uint32_t h = HASH_IV;
-        if (!str) return 0;
-        
-        while (*str) {
-            char c = *str++;
-            if (c >= 'a' && c <= 'z') c = (char)VALID_OBF_MBA_SUB((int)c, 0x20);
-            uint8_t low_byte = (h & 0xFF) ^ (uint8_t)c;
-            uint8_t sub = aes_constexpr::sbox[low_byte];
-            h = (h >> 8) | (h << 24);
-            h = VALID_OBF_MBA_XOR(h, (uint32_t)sub);
-        }
-        return h;
+        return k8_identity::hash_ascii(str);
     }
-    
-    __forceinline uint32_t runtime_hash_w_aes(const wchar_t* str) {
-        uint32_t h = HASH_IV;
+
+    __forceinline uint32_t runtime_hash_w_aes(const wchar_t* str)
+    {
+        return k8_identity::hash_wide(str);
+    }
+
+    __forceinline uint32_t runtime_hash_w_n(const wchar_t* str, size_t len)
+    {
+        uint32_t h = k8_identity::HASH_IV;
         if (!str) return 0;
-        while (*str) {
-            wchar_t c = *str++;
+        for (size_t i = 0; i < len; ++i) {
+            wchar_t c = str[i];
             if (c >= L'a' && c <= L'z') c = (wchar_t)VALID_OBF_MBA_SUB((int)c, 0x20);
-            uint8_t low_byte = (h & 0xFF) ^ (uint8_t)(c & 0xFF);
-            uint8_t sub = aes_constexpr::sbox[low_byte];
+            uint8_t low_byte = (uint8_t)((h & 0xFF) ^ (uint8_t)(c & 0xFF));
             h = (h >> 8) | (h << 24);
-            h = VALID_OBF_MBA_XOR(h, (uint32_t)sub);
+            h = VALID_OBF_MBA_XOR(h, (uint32_t)k8_identity::sub(low_byte));
         }
         return h;
     }
@@ -203,51 +187,13 @@ NOOPT
                                     wchar_t* nameBuf  = *PtrAdd<wchar_t*>((void*)entryBase, 0x30);
                         #endif
                         if (nameBuf && nameLen > 0) {
-                            uint32_t currentHash = HASH_IV;
-                            for (int i = 0; i < nameLen / 2; i++) {
-                                wchar_t c = nameBuf[i];
-                                if (c >= L'a' && c <= L'z') c = (wchar_t)VALID_OBF_MBA_SUB((int)c, 0x20);
-                                uint8_t low_byte = (currentHash & 0xFF) ^ (uint8_t)(c & 0xFF);
-                                uint8_t sub = aes_constexpr::sbox[low_byte];
-                                currentHash = (currentHash >> 8) | (currentHash << 24);
-                                currentHash = VALID_OBF_MBA_XOR(currentHash, (uint32_t)sub);
-                            }
+                            uint32_t currentHash = runtime_hash_w_n(nameBuf, nameLen / 2);
                             if (currentHash == modHash)
                                 return (HMODULE)dllBase;
                         }
                         pCurr = pCurr->Flink;
                     }
                     return nullptr;
-                }
-
-                __forceinline uint32_t runtime_hash_aes(const char* str)
-                {
-                    uint32_t h = HASH_IV;
-                    if (!str) return 0;
-                    while (*str) {
-                        char c = *str++;
-                        if (c >= 'a' && c <= 'z') c = c - 0x20;
-                        uint8_t low_byte = (h & 0xFF) ^ (uint8_t)c;
-                        uint8_t sub = aes_constexpr::sbox[low_byte];
-                        h = (h >> 8) | (h << 24);
-                        h = VALID_OBF_MBA_XOR(h, (uint32_t)sub);
-                    }
-                    return h;
-                }
-
-                __forceinline uint32_t runtime_hash_w_aes(const wchar_t* str)
-                {
-                    uint32_t h = HASH_IV;
-                    if (!str) return 0;
-                    while (*str) {
-                        wchar_t c = *str++;
-                        if (c >= L'a' && c <= L'z') c = c - 0x20;
-                        uint8_t low_byte = (h & 0xFF) ^ (uint8_t)(c & 0xFF);
-                        uint8_t sub = aes_constexpr::sbox[low_byte];
-                        h = (h >> 8) | (h << 24);
-                        h = VALID_OBF_MBA_XOR(h, (uint32_t)sub);
-                    }
-                    return h;
                 }
 
                 __forceinline HMODULE GetModuleHandleH_sys(uint32_t modHash)
@@ -261,15 +207,7 @@ NOOPT
                     while (curr != head) {
                         LDR_DATA_TABLE_ENTRY_K8* entry = CONTAINING_RECORD(curr, LDR_DATA_TABLE_ENTRY_K8, InMemoryOrderLinks);
                         if (entry->BaseDllName.Buffer) {
-                            uint32_t h = HASH_IV;
-                            for (int i = 0; i < entry->BaseDllName.Length / 2; i++) {
-                                wchar_t c = entry->BaseDllName.Buffer[i];
-                                if (c >= L'a' && c <= L'z') c = c - 0x20;
-                                uint8_t low_byte = (h & 0xFF) ^ (uint8_t)(c & 0xFF);
-                                uint8_t sub = aes_constexpr::sbox[low_byte];
-                                h = (h >> 8) | (h << 24);
-                                h = VALID_OBF_MBA_XOR(h, (uint32_t)sub);
-                            }
+                            uint32_t h = runtime_hash_w_n(entry->BaseDllName.Buffer, entry->BaseDllName.Length / 2);
                             if (h == modHash) return (HMODULE)entry->DllBase;
                         }
                         curr = curr->Flink;
@@ -390,19 +328,19 @@ NOOPT
                                                 fwdMod = GetModuleHandleH_sys(runtime_hash_aes(dllName));
                                             }
                                             if (!fwdMod) {
-                                                HMODULE hKernel32 = GetModuleHandleH(runtime_hash_aes("KERNEL32.DLL"));
+                                                HMODULE hKernel32 = GetModuleHandleH(runtime_hash_aes(OBFUSCATE_STRING("KERNEL32.DLL").c_str()));
                                                 if (!hKernel32) {
-                                                    hKernel32 = GetModuleHandleH_sys(runtime_hash_aes("KERNEL32.DLL"));
+                                                    hKernel32 = GetModuleHandleH_sys(runtime_hash_aes(OBFUSCATE_STRING("KERNEL32.DLL").c_str()));
                                                 }
 
                                                 if (hKernel32) {
                                                     using LoadLibraryA_t = HMODULE(WINAPI*)(LPCSTR);
                                                     LoadLibraryA_t pLoadLibraryA = reinterpret_cast<LoadLibraryA_t>(
-                                                        GetProcAddressH(hKernel32, runtime_hash_aes("LoadLibraryA"), depth + 1)
+                                                        GetProcAddressH(hKernel32, runtime_hash_aes(OBFUSCATE_STRING("LoadLibraryA").c_str()), depth + 1)
                                                     );
                                                     if (!pLoadLibraryA) {
                                                         pLoadLibraryA = reinterpret_cast<LoadLibraryA_t>(
-                                                            GetProcAddressH_sys(hKernel32, runtime_hash_aes("LoadLibraryA"))
+                                                            GetProcAddressH_sys(hKernel32, runtime_hash_aes(OBFUSCATE_STRING("LoadLibraryA").c_str()))
                                                         );
                                                     }
                                                     if (pLoadLibraryA) {
@@ -524,9 +462,9 @@ NOOPT
                                                  dllName[3] == '-');
 
                                             if (isApiSetContract || fwdMod == hMod) {
-                                                HMODULE hKernelBase = GetModuleHandleH(runtime_hash_aes("KERNELBASE.DLL"));
+                                                HMODULE hKernelBase = GetModuleHandleH(runtime_hash_aes(OBFUSCATE_STRING("KERNELBASE.DLL").c_str()));
                                                 if (!hKernelBase) {
-                                                    hKernelBase = GetModuleHandleH_sys(runtime_hash_aes("KERNELBASE.DLL"));
+                                                    hKernelBase = GetModuleHandleH_sys(runtime_hash_aes(OBFUSCATE_STRING("KERNELBASE.DLL").c_str()));
                                                 }
                                                 if (hKernelBase && hKernelBase != fwdMod) {
                                                     resolvedFwd = GetProcAddressH(hKernelBase, fwdHash, depth + 1);

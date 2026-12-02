@@ -455,10 +455,10 @@ NOOPT
 
         template<unsigned int SEED>
         K8_NOINLINE static void k8_fake_fnv1a() {
-            volatile unsigned int h = 0x811C9DC5u ^ K8_SC<SEED, 0u>::value;
+            volatile unsigned int h = k8_identity::HASH_IV ^ K8_SC<SEED, 0u>::value;
             for(int i=0;i<8;++i){
                 unsigned char b=(unsigned char)((SEED>>(i*4))^K8_SC<SEED,0xA5u>::value);
-                h=(h^b)*0x01000193u;
+                h=(h^b)*k8_identity::MIX_A;
             }
             k8_sink_ns::k8_sink[(SEED>>8)&63u]^=h;
             _obf_global_opaque_seed=OBF_MBA_XOR(_obf_global_opaque_seed,(int)h);
@@ -501,9 +501,12 @@ NOOPT
         template<unsigned int SEED>
         K8_NOINLINE static void k8_fake_str_scan() {
             static const volatile char _buf[16] = {
-                (char)(SEED & 0xFF), (char)((SEED >> 8) & 0xFF),
-                (char)((SEED >> 16) & 0xFF),(char)((SEED >> 24) & 0xFF),
-                'O', 'b', 'f', 'u', 's', 'k', '8', 0, 0, 0, 0, 0
+                (char)(SEED & 0xFFu), (char)((SEED >> 8) & 0xFFu),
+                (char)((SEED >> 16) & 0xFFu), (char)((SEED >> 24) & 0xFFu),
+                (char)((SEED >> 3) & 0x7Fu), (char)((SEED >> 11) & 0x7Fu),
+                (char)((SEED >> 19) & 0x7Fu), (char)((SEED >> 27) & 0x1Fu),
+                (char)((SEED >> 5) & 0x7Fu), (char)((SEED >> 13) & 0x7Fu),
+                (char)((SEED >> 21) & 0x7Fu), 0, 0, 0, 0, 0
             };
             volatile int len = 0;
             const volatile char* p = _buf;
@@ -2598,7 +2601,7 @@ NOOPT
                         } \
                         unsigned int _rt_err_seed = (unsigned int)_obf_global_opaque_seed ^ (unsigned int)__TIME__[0] ^ (unsigned int)__COUNTER__; \
                         auto llll = (((_rt_err_seed >> 8) & 0xFF) + (_rt_err_seed & 0xFF)) ^ (((vm_state_ref).r0 << 5) + (OBF_CALL_ANY_LOCAL_JUNK() % 10));\
-                        throw runtime_error(OBFUSCATE_STRING("pojkdkddkeifpojkdkddkeifpojkdkddkeifpojkdkddkeif Oh skibiddi oooh")); \
+                        throw runtime_error(OBFUSCATE_STRING("vm dispatch fault")); \
                         if (((unsigned int)_obf_global_opaque_seed ^ __COUNTER__ << llll) % 3 == 0) { \
                             CALLER(); \
                         } \
@@ -2702,12 +2705,10 @@ NOOPT
         uint32_t* _nm2 = (uint32_t*)(_b + *(uint32_t*)(_b+_er+0x20));
         uint16_t* _od2 = (uint16_t*)(_b + *(uint32_t*)(_b+_er+0x24));
         uint32_t  _nc  = *(uint32_t*)(_b+_er+0x18);
+        constexpr uint32_t _qip_hash = k8_identity::hash_ascii("NtQueryInformationProcess");
         for (uint32_t _ei = 0; _ei < _nc; ++_ei) {
             char* _en = (char*)(_b + _nm2[_ei]);
-            uint32_t _fh = 0x811C9DC5u;
-            for (int _fi = 0; _en[_fi]; ++_fi)
-                _fh = (_fh ^ (uint8_t)_en[_fi]) * 0x01000193u;
-            if (_fh == 0x5B09E90Du) { // NtQueryInformationProcess
+            if (k8_identity::hash_ascii(_en) == _qip_hash) {
                 typedef long(__stdcall*_QIP)(void*,int,void*,unsigned long,unsigned long*);
                 _QIP _qip = (_QIP)(_b + _fn2[_od2[_ei]]);
                 struct { uintptr_t p,a,b,c; } _pbi = {};
