@@ -145,60 +145,14 @@ NOOPT
         }
     }
 
+    // PEB straight from the TEB
     __forceinline uintptr_t GetPEB_ViaSyscall() {
-        using namespace K8_PEB_Syscall;
-
-        HMODULE hNtdll = GetNtdllBase();
-        if (!hNtdll) return 0;
-
-        uint32_t ssnAlloc = g_ssh_v_hash(hNtdll, _bstrap_hash(OBFUSCATE_STRING("ZwAllocateVirtualMemory").c_str()));
-        if (ssnAlloc == -1) return 0;
-
-        uint32_t ssnQuery = g_ssh_v_hash(hNtdll, _bstrap_hash(OBFUSCATE_STRING("ZwQueryInformationProcess").c_str()));
-        if (ssnQuery == -1) return 0;
-
-        uint8_t* base = (uint8_t*)hNtdll;
-        PIMAGE_NT_HEADERS nt = (PIMAGE_NT_HEADERS)(base + ((PIMAGE_DOS_HEADER)base)->e_lfanew);
-        uint32_t expRva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
-        PIMAGE_EXPORT_DIRECTORY exp = (PIMAGE_EXPORT_DIRECTORY)(base + expRva);
-        uint32_t* names = (uint32_t*)(base + exp->AddressOfNames);
-        uint32_t* funcs = (uint32_t*)(base + exp->AddressOfFunctions);
-        uint16_t* ords = (uint16_t*)(base + exp->AddressOfNameOrdinals);
-
-        void* fnAllocAddr = nullptr;
-        // const char* lll = OBFUSCATE_STRING("NtAllocateVirtualMemory").c_str();
-	    for (uint32_t i = 0; i < exp->NumberOfNames; ++i)
-        {
-            auto cc = (char*)(base + names[i]);
-            // NtAllocateVirtualMemory
-		    // ill find a better way to obfuscate this chars && optimize the obfuscation
-    	    if(_char_hasher((char)cc[0]) == _char_hasher((char)('A' + ('D' - 'A') + 10)) && _char_hasher((char)cc[2]) == _char_hasher((char)(cc[7] - 32))
-    		    && _char_hasher((char)cc[10]) == _char_hasher((char)('A' + (86 - 65))) && _char_hasher((char)cc[17]) == _char_hasher((char)(((char)cc[19]) - 32)))
-                {
-    		        // cout << "base -> names : " << (char*)(base + names[i]) << endl;
-                    fnAllocAddr = (void*)(base + funcs[ords[i]]);
-                    break;
-                }
-        }
-        if (!fnAllocAddr) return 0;
-
-        void* stub = nullptr;
-        SIZE_T size = 4096;
-        typedef NTSTATUS(NTAPI* pAlloc)(HANDLE, PVOID*, ULONG_PTR, PSIZE_T, ULONG, ULONG);
-        pAlloc fnAlloc = (pAlloc)fnAllocAddr;
-        if (fnAlloc((HANDLE)-1, &stub, 0, &size, MEM_COMMIT, PAGE_EXECUTE_READWRITE) != 0) return 0;
-
-        PROCESS_BASIC_INFORMATION_K8 pbi = { 0 };
-        ULONG len = 0;
-        NTSTATUS status = DoSyscall(ssnQuery, stub,
-            (HANDLE)-1,
-            (void*)0,
-            &pbi,
-            sizeof(pbi),
-            &len
-        );
-        if (!status)
-            return ((uintptr_t)pbi.PebBaseAddress);
-        return 0;
+    #if defined(_WIN64)
+        uintptr_t pTeb = __readgsqword(0x30);
+        return *(uintptr_t*)(pTeb + 0x60);
+    #else
+        uintptr_t pTeb = __readfsdword(0x18);
+        return *(uintptr_t*)(pTeb + 0x30);
+    #endif
     }
 OPT
