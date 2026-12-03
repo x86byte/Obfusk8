@@ -372,7 +372,7 @@ NOOPT
             K8_FORCEINLINE uint32_t _char_hasher(char c) {
                 const k8_kse::state s = k8_kse::from_u32(_BSTRAP_IV);
                 uint32_t h = _BSTRAP_IV;
-                if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')
+                if (c >= 'a' && c <= 'z')
                    c = (char)_L_SUB((int)c, 0x20);
                 uint8_t low_byte = (uint8_t)_L_XOR((h & 0xFF), (uint32_t)c);
                 uint8_t sub = k8_kse::mix(low_byte, s);

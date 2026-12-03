@@ -497,6 +497,7 @@ NOOPT
 
                                             return nullptr;
                                         }
+                                        if (!funcRva) return nullptr;
                                         return ((void *)VALID_OBF_MBA_ADD(pBase, (uintptr_t)funcRva));
                                     } else
                                         return nullptr;
