@@ -15,7 +15,7 @@ NOOPT
             size_t len = 0;
 
 			if(!s)
-				return nullptr;
+				return L"";
             while (*(s + len)) len++;
 
             std::wstring w = std::wstring(len + 1, L'\0');
@@ -41,7 +41,11 @@ NOOPT
 
             uint8_t* base = (uint8_t*)hNtdll;
             PIMAGE_DOS_HEADER dos = (PIMAGE_DOS_HEADER)base;
-            PIMAGE_NT_HEADERS nt = (PIMAGE_NT_HEADERS)(base + dos->e_lfanew);
+    #if defined(_WIN64)
+            PIMAGE_NT_HEADERS64 nt = (PIMAGE_NT_HEADERS64)(base + dos->e_lfanew);
+    #else
+            PIMAGE_NT_HEADERS32 nt = (PIMAGE_NT_HEADERS32)(base + dos->e_lfanew);
+    #endif
 
             uint32_t expRva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
             if (expRva == 0) return;
@@ -62,6 +66,8 @@ NOOPT
                     _g_syscall_map.push_back(entry);
                 }
             }
+
+            if (_g_syscall_map.size() < 2) return;
 
             for (size_t i = 0; i < _g_syscall_map.size() - 1; ++i) {
                 for (size_t j = 0; j < _g_syscall_map.size() - i - 1; ++j) {
@@ -92,7 +98,7 @@ NOOPT
 
             for(const auto& entry : _g_syscall_map) {
                 unsigned char* p = (unsigned char*)entry.address;
-                for(int i=0; i<32; i++)
+                for(int i=0; i<30; i++) // stay inside the 32-byte stub
                     if (p[i] == 0x0F && p[i+1] == 0x05 && p[i+2] == 0xC3)
                         return (uint64_t)(p + i);
             }

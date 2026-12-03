@@ -455,10 +455,10 @@ NOOPT
 
         template<unsigned int SEED>
         K8_NOINLINE static void k8_fake_fnv1a() {
-            volatile unsigned int h = 0x811C9DC5u ^ K8_SC<SEED, 0u>::value;
+            volatile unsigned int h = k8_identity::HASH_IV ^ K8_SC<SEED, 0u>::value;
             for(int i=0;i<8;++i){
                 unsigned char b=(unsigned char)((SEED>>(i*4))^K8_SC<SEED,0xA5u>::value);
-                h=(h^b)*0x01000193u;
+                h=(h^b)*k8_identity::MIX_A;
             }
             k8_sink_ns::k8_sink[(SEED>>8)&63u]^=h;
             _obf_global_opaque_seed=OBF_MBA_XOR(_obf_global_opaque_seed,(int)h);
@@ -501,9 +501,12 @@ NOOPT
         template<unsigned int SEED>
         K8_NOINLINE static void k8_fake_str_scan() {
             static const volatile char _buf[16] = {
-                (char)(SEED & 0xFF), (char)((SEED >> 8) & 0xFF),
-                (char)((SEED >> 16) & 0xFF),(char)((SEED >> 24) & 0xFF),
-                'O', 'b', 'f', 'u', 's', 'k', '8', 0, 0, 0, 0, 0
+                (char)(SEED & 0xFFu), (char)((SEED >> 8) & 0xFFu),
+                (char)((SEED >> 16) & 0xFFu), (char)((SEED >> 24) & 0xFFu),
+                (char)((SEED >> 3) & 0x7Fu), (char)((SEED >> 11) & 0x7Fu),
+                (char)((SEED >> 19) & 0x7Fu), (char)((SEED >> 27) & 0x1Fu),
+                (char)((SEED >> 5) & 0x7Fu), (char)((SEED >> 13) & 0x7Fu),
+                (char)((SEED >> 21) & 0x7Fu), 0, 0, 0, 0, 0
             };
             volatile int len = 0;
             const volatile char* p = _buf;
@@ -1772,7 +1775,9 @@ NOOPT
                 #define K8_ALLOCA _alloca
             #endif
             #define OBF_STACK_ALLOC_MANIP(var_name, base_size) \
-                volatile unsigned int _obf_alloc_size = OBF_MBA_ADD((base_size), ((unsigned int)OBF_CALL_ANY_LOCAL_JUNK() & 0xFFU)); \
+                volatile unsigned int _obf_alloc_noise = (unsigned int)OBF_CALL_ANY_LOCAL_JUNK() & 0xFFU; \
+                volatile unsigned int _obf_alloc_size = OBF_MBA_ADD((base_size), _obf_alloc_noise); \
+                _obf_alloc_size &= 0xFFFu; \
                 _obf_alloc_size = (_obf_alloc_size == 0) ? 16 : _obf_alloc_size; \
                 volatile char* var_name = (volatile char*)K8_ALLOCA(_obf_alloc_size); \
                 if (OBF_OPAQUE_PREDICATE_TRUE_1() && var_name) { \
@@ -2598,7 +2603,7 @@ NOOPT
                         } \
                         unsigned int _rt_err_seed = (unsigned int)_obf_global_opaque_seed ^ (unsigned int)__TIME__[0] ^ (unsigned int)__COUNTER__; \
                         auto llll = (((_rt_err_seed >> 8) & 0xFF) + (_rt_err_seed & 0xFF)) ^ (((vm_state_ref).r0 << 5) + (OBF_CALL_ANY_LOCAL_JUNK() % 10));\
-                        throw runtime_error(OBFUSCATE_STRING("pojkdkddkeifpojkdkddkeifpojkdkddkeifpojkdkddkeif Oh skibiddi oooh")); \
+                        throw runtime_error(OBFUSCATE_STRING("vm dispatch fault")); \
                         if (((unsigned int)_obf_global_opaque_seed ^ __COUNTER__ << llll) % 3 == 0) { \
                             CALLER(); \
                         } \
@@ -2673,10 +2678,9 @@ NOOPT
     // --------------------------------------
     #pragma endregion OBF_CALSSMETHODS
 
-    // startup debugger detection using a diff method than before (+ no imports)
-    // PEB from TEB -> ntdll exports by hash then terminates the process on hit
+    // startup debugger detection without imports:
+    // PEB from TEB -> ntdll exports via build-unique hash -> derail key and terminate on hit
     K8_NOINLINE static void _k8_peb_check(volatile uint32_t* _k8_key) {
-        // read PEB from TEB
         uintptr_t _peb = 0;
     #if defined(_WIN64)
         _peb = __readgsqword(0x60);
@@ -2686,10 +2690,8 @@ NOOPT
         if (!_peb) return;
         bool _hit = false;
 
-        // PEB BeingDebugged
         if (((PPEB_K8)_peb)->BeingDebugged != 0) _hit = true;
 
-        // PEB NtGlobalFlag
         uint32_t _ngf = 0;
     #if defined(_WIN64)
         _ngf = *(volatile uint32_t*)((uint8_t*)_peb + 0xBC);
@@ -2698,7 +2700,6 @@ NOOPT
     #endif
         if ((_ngf & 0x70u) == 0x70u) _hit = true;
 
-        // find ntdll inside of the PEB loader list
         uintptr_t _ntd = 0;
         PPEB_LDR_DATA_K8 _ldr = ((PPEB_K8)_peb)->Ldr;
         if (_ldr) {
@@ -2719,7 +2720,6 @@ NOOPT
         }
         if (!_ntd) return;
 
-        // resolve ntdll exports using the hash
         const uint8_t* _b = (const uint8_t*)_ntd;
         int32_t _lfa = *(const int32_t*)(_b + 0x3C);
         if (_lfa <= 0 || _lfa >= 0x1000) return;
@@ -2742,33 +2742,33 @@ NOOPT
         typedef long(__stdcall* _GCT)(void*, void*);
         _QIP _qip = 0; _TTP _ttp = 0; _GCT _gct = 0;
 
+        constexpr uint32_t _qip_hash = k8_identity::hash_ascii("NtQueryInformationProcess");
+        constexpr uint32_t _ttp_hash = k8_identity::hash_ascii("NtTerminateProcess");
+        constexpr uint32_t _gct_hash = k8_identity::hash_ascii("NtGetContextThread");
+
         for (uint32_t _ei = 0; _ei < _exp->NumberOfNames; ++_ei) {
             const char* _en = (const char*)(_b + _nm2[_ei]);
-            uint32_t _fh = 0x811C9DC5u;
-            for (int _fi = 0; _en[_fi]; ++_fi)
-                _fh = (_fh ^ (uint8_t)_en[_fi]) * 0x01000193u;
-            if (_fh != 0xEA2DDA8Au && _fh != 0x1F2F8E87u && _fh != 0x65ECAF30u) continue;
+            uint32_t _fh = k8_identity::hash_ascii(_en);
+            if (_fh != _qip_hash && _fh != _ttp_hash && _fh != _gct_hash) continue;
             if (_od2[_ei] >= _exp->NumberOfFunctions) continue;
             uint32_t _fr = _fn2[_od2[_ei]];
-            if (!_fr || (_fr >= _er && _fr < _er + _esz)) continue; // skip forwarded exports
+            if (!_fr || (_fr >= _er && _fr < _er + _esz)) continue;
             void* _addr = (void*)(_b + _fr);
-            if      (_fh == 0xEA2DDA8Au) _qip = (_QIP)_addr; // NtQueryInformationProcess
-            else if (_fh == 0x1F2F8E87u) _ttp = (_TTP)_addr; // NtTerminateProcess
-            else                          _gct = (_GCT)_addr; // NtGetContextThread
+            if      (_fh == _qip_hash) _qip = (_QIP)_addr;
+            else if (_fh == _ttp_hash) _ttp = (_TTP)_addr;
+            else                       _gct = (_GCT)_addr;
         }
 
-        // ProcessDebugPort + ProcessDebugObjectHandle
         if (_qip) {
-            DWORD64 _dbg = 0;
+            uintptr_t _dbg = 0;
             if (_qip((void*)(uintptr_t)(uint64_t)-1, 7, &_dbg, sizeof(_dbg), 0) == 0 &&
                 _dbg != 0)
                 _hit = true;
-            DWORD64 _obj = 0;
+            uintptr_t _obj = 0;
             long _st = _qip((void*)(uintptr_t)(uint64_t)-1, 30, &_obj, sizeof(_obj), 0);
             if (_st == 0 && _obj != 0) _hit = true;
         }
 
-        // hardware breakpoints Dr0 to Dr3
         if (_gct) {
             CONTEXT _ctx = { 0 };
             _ctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
@@ -2777,7 +2777,6 @@ NOOPT
                 _hit = true;
         }
 
-        // derail the key and then terminate
         if (_hit) {
             *_k8_key = (uint32_t)OBF_MBA_NOT(*_k8_key ^ 0xDEADC0DEu);
         #ifndef K8_NO_ANTIDEBUG_KILL
