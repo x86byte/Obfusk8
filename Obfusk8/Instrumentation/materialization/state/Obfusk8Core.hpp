@@ -1772,7 +1772,9 @@ NOOPT
                 #define K8_ALLOCA _alloca
             #endif
             #define OBF_STACK_ALLOC_MANIP(var_name, base_size) \
-                volatile unsigned int _obf_alloc_size = OBF_MBA_ADD((base_size), ((unsigned int)OBF_CALL_ANY_LOCAL_JUNK() & 0xFFU)); \
+                volatile unsigned int _obf_alloc_noise = (unsigned int)OBF_CALL_ANY_LOCAL_JUNK() & 0xFFU; \
+                volatile unsigned int _obf_alloc_size = OBF_MBA_ADD((base_size), _obf_alloc_noise); \
+                _obf_alloc_size &= 0xFFFu; \
                 _obf_alloc_size = (_obf_alloc_size == 0) ? 16 : _obf_alloc_size; \
                 volatile char* var_name = (volatile char*)K8_ALLOCA(_obf_alloc_size); \
                 if (OBF_OPAQUE_PREDICATE_TRUE_1() && var_name) { \
