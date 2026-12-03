@@ -96,11 +96,7 @@ NOOPT
                 (void)__obf_nop_val; \
             } while(0)
     
-        #if defined(_MSC_VER)
-            #define K8_ASSUME(x) __assume(x)
-        #else
-            #define K8_ASSUME(x) ((void)0)
-        #endif
+        #define K8_ASSUME(x) ((void)(x))
     
         #if defined(_MSC_VER)
             #define K8_FORCEINLINE __forceinline
@@ -1450,7 +1446,7 @@ NOOPT
                 }
     
                     K8_NOINLINE static void _seh_wrapped_vm_register_modification(VMState& s, unsigned int val) {
-                    #if defined(_MSC_VER)
+                    #if defined(_MSC_VER) && !defined(__clang__)
                     __try {
                         if (((s.global_seed_ref ^ __COUNTER__) % 13) == 1 && OBF_OPAQUE_PREDICATE_TRUE_1()) {
                             volatile int* p_crash = nullptr; *p_crash = val;
@@ -1468,7 +1464,7 @@ NOOPT
     
     
                 K8_NOINLINE static void _seh_forced_exception_effect(VMState& s) {
-                    #if defined(_MSC_VER)
+                    #if defined(_MSC_VER) && !defined(__clang__)
                     __try {
                         if (OBF_OPAQUE_PREDICATE_TRUE_1()) {
                             volatile int* _seh_p_force = nullptr; *_seh_p_force = __LINE__ ^ OBF_CALL_ANY_LOCAL_JUNK();
@@ -1802,7 +1798,7 @@ NOOPT
         #define OBF_STACK_AND_ACCESS(base_size, idx_to_access, val_to_write) \
             do { \
                 OBF_STACK_ALLOC_MANIP(_temp_stack_ptr_sa, base_size); \
-                if (OBF_OPAQUE_PREDICATE_TRUE_1() && _temp_stack_ptr_sa && (idx_to_access) < (base_size) ) { \
+                if (OBF_OPAQUE_PREDICATE_TRUE_1() && _temp_stack_ptr_sa && (idx_to_access) < _obf_alloc_size ) { \
                     OBF_OBF_ARRAY_ACCESS(_temp_stack_ptr_sa, idx_to_access, val_to_write); \
                 } \
             } while(0)
@@ -3072,9 +3068,11 @@ NOOPT
                 vm_s.r0 = (unsigned int)_obf_global_opaque_seed ^ (0xABCDEF01U + __LINE__); \
                 vm_s.r1 = (unsigned int)(__TIME__[0] << 8) ^ __COUNTER__ ^ argc; \
                 vm_s.r2 = (unsigned int)(argv ? (uintptr_t)argv[0] : __LINE__) ^ (0xBADF00DU + (unsigned int)__TIME__[2]); \
-                vm_s.dispatch_key = (argc > 0 && argv != nullptr && argv[0] != nullptr) ? \
-                                    OBF_MBA_ADD((unsigned int)argv[0][0], (unsigned int)((string(argv[0]).length() > 1 ? argv[0][1] : (char)__COUNTER__) ^ __COUNTER__)) : \
-                                    (unsigned int)__COUNTER__; \
+                { \
+                    unsigned int _k8_arg_b0 = (argc > 0 && argv != nullptr && argv[0] != nullptr) ? (unsigned int)(unsigned char)argv[0][0] : (unsigned int)__COUNTER__; \
+                    unsigned int _k8_arg_b1 = (argc > 0 && argv != nullptr && argv[0] != nullptr && argv[0][0] != '\0' && argv[0][1] != '\0') ? (unsigned int)(unsigned char)argv[0][1] : (unsigned int)__COUNTER__; \
+                    vm_s.dispatch_key = OBF_MBA_ADD(_k8_arg_b0, _k8_arg_b1 ^ (unsigned int)__COUNTER__); \
+                } \
                 OBF_FAKE_PROLOGUE_MANIP(); \
                 vm_s.dispatch_key = (vm_s.dispatch_key == 0) ? (1u + (unsigned int)__TIME__[3]) : vm_s.dispatch_key; \
                 vm_s.pc = ((unsigned int)__TIME__[4] ^ (unsigned int)_obf_global_opaque_seed) % VM_BYTECODE_LEN; \
@@ -3354,7 +3352,7 @@ NOOPT
                 OBF_FAKE_PROLOGUE_MANIP(); \
                 size_t g_bc; \
                 for(g_bc=0; g_bc < VM_BYTECODE_LEN; ++g_bc){\
-                        if ((g_bc % 5) == 0){ for(int ggg = 3; ggg <direct_cff_loops; ggg+=5){CALLER();CALLER();CALLER();} } else if(!((g_bc % 5) == 0)){ CALLER(); if(g_bc == 0){CALLER(); g_bc+=(unsigned int)OBF_CALL_ANY_LOCAL_JUNK() ^ (unsigned int)OBF_CALL_ANY_LOCAL_JUNK();} } else {CALLER(); g_bc = (OBF_CALL_ANY_LOCAL_JUNK() & 63) + (OBF_CALL_ANY_LOCAL_JUNK() & 68) - (OBF_CALL_ANY_LOCAL_JUNK() & 44) ^ (OBF_CALL_ANY_LOCAL_JUNK() & 32) << (OBF_CALL_ANY_LOCAL_JUNK() & 99);}\
+                        if ((g_bc % 5) == 0){ for(int ggg = 3; ggg <direct_cff_loops; ggg+=5){CALLER();CALLER();CALLER();} } else if(!((g_bc % 5) == 0)){ CALLER(); if(g_bc == 0){CALLER(); g_bc+=(unsigned int)OBF_CALL_ANY_LOCAL_JUNK() ^ (unsigned int)OBF_CALL_ANY_LOCAL_JUNK();} } else {CALLER(); g_bc = (OBF_CALL_ANY_LOCAL_JUNK() & 63) + (OBF_CALL_ANY_LOCAL_JUNK() & 68) - (OBF_CALL_ANY_LOCAL_JUNK() & 44) ^ (OBF_CALL_ANY_LOCAL_JUNK() & 32) << (OBF_CALL_ANY_LOCAL_JUNK() & 31);}\
                         CALLER();\
                 }\
                 OBF_BOGUS_FLOW_CASCADE();\
@@ -3363,7 +3361,7 @@ NOOPT
                     (int)__LINE__ ^ (int)OBF_CALL_ANY_LOCAL_JUNK()); \
                 main_body \
                 for(g_bc=0; g_bc < VM_BYTECODE_LEN; ++g_bc){ \
-                        if ((g_bc % 5) == 0){ for(int ggg = 3; ggg <direct_cff_loops; ggg+=5){OBF_BOGUS_FLOW_GRID();CALLER();CALLER();CALLER();} } else if(!((g_bc % 5) == 0)){ CALLER(); if(g_bc == 0){CALLER(); g_bc+=(unsigned int)OBF_CALL_ANY_LOCAL_JUNK() ^ (unsigned int)OBF_CALL_ANY_LOCAL_JUNK();} } else {CALLER(); g_bc = (OBF_CALL_ANY_LOCAL_JUNK() & 63) + (OBF_CALL_ANY_LOCAL_JUNK() & 68) - (OBF_CALL_ANY_LOCAL_JUNK() & 44) ^ (OBF_CALL_ANY_LOCAL_JUNK() & 32) << (OBF_CALL_ANY_LOCAL_JUNK() & 99);}\
+                        if ((g_bc % 5) == 0){ for(int ggg = 3; ggg <direct_cff_loops; ggg+=5){OBF_BOGUS_FLOW_GRID();CALLER();CALLER();CALLER();} } else if(!((g_bc % 5) == 0)){ CALLER(); if(g_bc == 0){CALLER(); g_bc+=(unsigned int)OBF_CALL_ANY_LOCAL_JUNK() ^ (unsigned int)OBF_CALL_ANY_LOCAL_JUNK();} } else {CALLER(); g_bc = (OBF_CALL_ANY_LOCAL_JUNK() & 63) + (OBF_CALL_ANY_LOCAL_JUNK() & 68) - (OBF_CALL_ANY_LOCAL_JUNK() & 44) ^ (OBF_CALL_ANY_LOCAL_JUNK() & 32) << (OBF_CALL_ANY_LOCAL_JUNK() & 31);}\
                         CALLER();\
                 }\
                 Runtime(vm_s);\
