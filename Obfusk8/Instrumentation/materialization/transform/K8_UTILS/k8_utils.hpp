@@ -54,7 +54,7 @@
 // ------------------------------------------------
     K8_FORCEINLINE uint32_t _bstrap_hash(const char* str);
 
-    #define printf_(to_p) printf(OBFUSCATE_STRING(to_p).c_str());
+    #define printf_(to_p) fputs(OBFUSCATE_STRING(to_p).c_str(), stdout);
 // ------------------------------------------------
 #pragma endregion HELPERS_
 
