@@ -76,7 +76,11 @@ NOOPT
 
         K8_FORCEINLINE uint32_t g_ssh_v_hash(HMODULE hNtdll, uint32_t t_hash) {
             uint8_t* base = (uint8_t*)hNtdll;
-            PIMAGE_NT_HEADERS nt = (PIMAGE_NT_HEADERS)(base + ((PIMAGE_DOS_HEADER)base)->e_lfanew);
+    #if defined(_WIN64)
+            PIMAGE_NT_HEADERS64 nt = (PIMAGE_NT_HEADERS64)(base + ((PIMAGE_DOS_HEADER)base)->e_lfanew);
+    #else
+            PIMAGE_NT_HEADERS32 nt = (PIMAGE_NT_HEADERS32)(base + ((PIMAGE_DOS_HEADER)base)->e_lfanew);
+    #endif
             uint32_t expRva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
             PIMAGE_EXPORT_DIRECTORY exp = (PIMAGE_EXPORT_DIRECTORY)(base + expRva);
 
