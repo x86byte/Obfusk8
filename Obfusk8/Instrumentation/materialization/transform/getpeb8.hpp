@@ -61,8 +61,13 @@ NOOPT
                 LDR_DATA_TABLE_ENTRY_K8* entry = CONTAINING_RECORD(curr, LDR_DATA_TABLE_ENTRY_K8, InMemoryOrderLinks);
 
                 if (entry->BaseDllName.Buffer && entry->BaseDllName.Length == 18) { //18 bytes = L"ntdll.dll" 9 char * 2
-                    wchar_t c = entry->BaseDllName.Buffer[0];
-                    if (c == L'n' || c == L'N') return (HMODULE)entry->DllBase;
+                    // cmp the full module name
+                    const wchar_t* n = entry->BaseDllName.Buffer;
+                    auto lower = [](wchar_t c) { return (c >= L'A' && c <= L'Z') ? (wchar_t)(c + 32) : c; };
+                    if (lower(n[0]) == L'n' && lower(n[1]) == L't' && lower(n[2]) == L'd' &&
+                        lower(n[3]) == L'l' && lower(n[4]) == L'l' && n[5] == L'.' &&
+                        lower(n[6]) == L'd' && lower(n[7]) == L'l' && lower(n[8]) == L'l')
+                        return (HMODULE)entry->DllBase;
                 }
                 curr = curr->Flink;
             }
