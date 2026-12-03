@@ -2673,56 +2673,116 @@ NOOPT
     // --------------------------------------
     #pragma endregion OBF_CALSSMETHODS
 
+    // startup debugger detection using a diff method than before (+ no imports)
+    // PEB from TEB -> ntdll exports by hash then terminates the process on hit
     K8_NOINLINE static void _k8_peb_check(volatile uint32_t* _k8_key) {
-        volatile uintptr_t _ntd = 0;
-        unsigned char* _stk = (unsigned char*)_AddressOfReturnAddress();
-            for (int _wi = 0; _wi < 128; ++_wi, _stk += (1<<12)) {
-            __try {
-                unsigned char* _pg = (unsigned char*)((uintptr_t)_stk & ~(uintptr_t)0xFFFFu);
-                if (_pg[0]==0x4Du && _pg[1]==0x5Au) {
-                    uint32_t* _pe = (uint32_t*)(_pg + *(int*)(_pg+0x3C));
-                    if (_pe[0] == 0x00004550u) {
-                        uint32_t _erva = ((uint32_t*)(_pg+0x18+0x108+0x70))[0];
-                        if (_erva) {
-                            char* _nm = (char*)(_pg + *(uint32_t*)(_pg+_erva+0xC));
-                            if (_nm[0]=='n'&&_nm[1]=='t'&&_nm[2]=='d'&&
-                               _nm[3]=='l'&&_nm[4]=='l') {
-                                _ntd = (uintptr_t)_pg; break;
-                            }
-                        }
-                    }
+        // read PEB from TEB
+        uintptr_t _peb = 0;
+    #if defined(_WIN64)
+        _peb = __readgsqword(0x60);
+    #else
+        _peb = (uintptr_t)__readfsdword(0x30);
+    #endif
+        if (!_peb) return;
+        bool _hit = false;
+
+        // PEB BeingDebugged
+        if (((PPEB_K8)_peb)->BeingDebugged != 0) _hit = true;
+
+        // PEB NtGlobalFlag
+        uint32_t _ngf = 0;
+    #if defined(_WIN64)
+        _ngf = *(volatile uint32_t*)((uint8_t*)_peb + 0xBC);
+    #else
+        _ngf = *(volatile uint32_t*)((uint8_t*)_peb + 0x68);
+    #endif
+        if ((_ngf & 0x70u) == 0x70u) _hit = true;
+
+        // find ntdll inside of the PEB loader list
+        uintptr_t _ntd = 0;
+        PPEB_LDR_DATA_K8 _ldr = ((PPEB_K8)_peb)->Ldr;
+        if (_ldr) {
+            LIST_ENTRY* _head = &_ldr->InMemoryOrderModuleList;
+            for (LIST_ENTRY* _cur = _head->Flink; _cur && _cur != _head; _cur = _cur->Flink) {
+                PLDR_DATA_TABLE_ENTRY_K8 _e =
+                    CONTAINING_RECORD(_cur, LDR_DATA_TABLE_ENTRY_K8, InMemoryOrderLinks);
+                if (!_e->BaseDllName.Buffer || _e->BaseDllName.Length != 18) continue;
+                const wchar_t* _n = _e->BaseDllName.Buffer;
+                auto _lo = [](wchar_t _c) { return (_c >= L'A' && _c <= L'Z') ? (wchar_t)(_c + 32) : _c; };
+                if (_lo(_n[0])==L'n' && _lo(_n[1])==L't' && _lo(_n[2])==L'd' &&
+                    _lo(_n[3])==L'l' && _lo(_n[4])==L'l' && _n[5]==L'.' &&
+                    _lo(_n[6])==L'd' && _lo(_n[7])==L'l' && _lo(_n[8])==L'l') {
+                    _ntd = (uintptr_t)_e->DllBase;
+                    break;
                 }
-            } __except(1) {}
+            }
         }
         if (!_ntd) return;
-        unsigned char* _b = (unsigned char*)_ntd;
-        uint32_t _er = ((uint32_t*)(_b+((int*)(_b+0x3C))[0]+0x18+0x70))[0];
-        if (!_er) return;
-        uint32_t* _fn2 = (uint32_t*)(_b + *(uint32_t*)(_b+_er+0x1C));
-        uint32_t* _nm2 = (uint32_t*)(_b + *(uint32_t*)(_b+_er+0x20));
-        uint16_t* _od2 = (uint16_t*)(_b + *(uint32_t*)(_b+_er+0x24));
-        uint32_t  _nc  = *(uint32_t*)(_b+_er+0x18);
-        for (uint32_t _ei = 0; _ei < _nc; ++_ei) {
-            char* _en = (char*)(_b + _nm2[_ei]);
+
+        // resolve ntdll exports using the hash
+        const uint8_t* _b = (const uint8_t*)_ntd;
+        int32_t _lfa = *(const int32_t*)(_b + 0x3C);
+        if (_lfa <= 0 || _lfa >= 0x1000) return;
+    #if defined(_WIN64)
+        const PIMAGE_NT_HEADERS64 _nt = (const PIMAGE_NT_HEADERS64)(_b + _lfa);
+    #else
+        const PIMAGE_NT_HEADERS32 _nt = (const PIMAGE_NT_HEADERS32)(_b + _lfa);
+    #endif
+        if (_nt->Signature != IMAGE_NT_SIGNATURE) return;
+        uint32_t _er = _nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
+        uint32_t _esz = _nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].Size;
+        if (!_er || !_esz) return;
+        const PIMAGE_EXPORT_DIRECTORY _exp = (const PIMAGE_EXPORT_DIRECTORY)(_b + _er);
+        const uint32_t* _fn2 = (const uint32_t*)(_b + _exp->AddressOfFunctions);
+        const uint32_t* _nm2 = (const uint32_t*)(_b + _exp->AddressOfNames);
+        const uint16_t* _od2 = (const uint16_t*)(_b + _exp->AddressOfNameOrdinals);
+
+        typedef long(__stdcall* _QIP)(void*, int, void*, unsigned long, unsigned long*);
+        typedef long(__stdcall* _TTP)(void*, long);
+        typedef long(__stdcall* _GCT)(void*, void*);
+        _QIP _qip = 0; _TTP _ttp = 0; _GCT _gct = 0;
+
+        for (uint32_t _ei = 0; _ei < _exp->NumberOfNames; ++_ei) {
+            const char* _en = (const char*)(_b + _nm2[_ei]);
             uint32_t _fh = 0x811C9DC5u;
             for (int _fi = 0; _en[_fi]; ++_fi)
                 _fh = (_fh ^ (uint8_t)_en[_fi]) * 0x01000193u;
-            if (_fh == 0x5B09E90Du) { // NtQueryInformationProcess
-                typedef long(__stdcall*_QIP)(void*,int,void*,unsigned long,unsigned long*);
-                _QIP _qip = (_QIP)(_b + _fn2[_od2[_ei]]);
-                struct { uintptr_t p,a,b,c; } _pbi = {};
-                if (_qip((void*)(uintptr_t)(uint64_t)-1,0,&_pbi,sizeof(_pbi),0) == 0) {
-                    volatile uint8_t* _peb = (volatile uint8_t*)_pbi.p;
-                    if (_peb[2]) *_k8_key = (uint32_t)OBF_MBA_NOT(*_k8_key ^ 0xDEADC0DEu);
-                    uint32_t _ngf = *(uint32_t*)(_peb + 0xBC);
-                    if (_ngf & 0x70u) *_k8_key = (uint32_t)OBF_MBA_XOR(*_k8_key, 0xBADDEB06u);
-                    uintptr_t _hp = *(uintptr_t*)(_peb + 0x30);
-                    if (_hp) {
-                        uint32_t _hf = *(uint32_t*)((char*)_hp + 0x40);
-                        if (_hf & 0x40u) *_k8_key = (uint32_t)OBF_MBA_ADD(*_k8_key, 0xC0DEC0DEu);
-                    }
-                } break;
-            }
+            if (_fh != 0xEA2DDA8Au && _fh != 0x1F2F8E87u && _fh != 0x65ECAF30u) continue;
+            if (_od2[_ei] >= _exp->NumberOfFunctions) continue;
+            uint32_t _fr = _fn2[_od2[_ei]];
+            if (!_fr || (_fr >= _er && _fr < _er + _esz)) continue; // skip forwarded exports
+            void* _addr = (void*)(_b + _fr);
+            if      (_fh == 0xEA2DDA8Au) _qip = (_QIP)_addr; // NtQueryInformationProcess
+            else if (_fh == 0x1F2F8E87u) _ttp = (_TTP)_addr; // NtTerminateProcess
+            else                          _gct = (_GCT)_addr; // NtGetContextThread
+        }
+
+        // ProcessDebugPort + ProcessDebugObjectHandle
+        if (_qip) {
+            DWORD64 _dbg = 0;
+            if (_qip((void*)(uintptr_t)(uint64_t)-1, 7, &_dbg, sizeof(_dbg), 0) == 0 &&
+                _dbg != 0)
+                _hit = true;
+            DWORD64 _obj = 0;
+            long _st = _qip((void*)(uintptr_t)(uint64_t)-1, 30, &_obj, sizeof(_obj), 0);
+            if (_st == 0 && _obj != 0) _hit = true;
+        }
+
+        // hardware breakpoints Dr0 to Dr3
+        if (_gct) {
+            CONTEXT _ctx = { 0 };
+            _ctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+            if (_gct((void*)(uintptr_t)(uint64_t)-2, &_ctx) == 0 &&
+                (_ctx.Dr0 || _ctx.Dr1 || _ctx.Dr2 || _ctx.Dr3))
+                _hit = true;
+        }
+
+        // derail the key and then terminate
+        if (_hit) {
+            *_k8_key = (uint32_t)OBF_MBA_NOT(*_k8_key ^ 0xDEADC0DEu);
+        #ifndef K8_NO_ANTIDEBUG_KILL
+            if (_ttp) _ttp((void*)(uintptr_t)(uint64_t)-1, 0x1337);
+        #endif
         }
     }
 
