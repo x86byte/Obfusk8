@@ -15,7 +15,7 @@ NOOPT
             size_t len = 0;
 
 			if(!s)
-				return nullptr;
+				return L"";
             while (*(s + len)) len++;
 
             std::wstring w = std::wstring(len + 1, L'\0');
@@ -63,6 +63,8 @@ NOOPT
                 }
             }
 
+            if (_g_syscall_map.size() < 2) return;
+
             for (size_t i = 0; i < _g_syscall_map.size() - 1; ++i) {
                 for (size_t j = 0; j < _g_syscall_map.size() - i - 1; ++j) {
                     if (_g_syscall_map[j].address > _g_syscall_map[j + 1].address) {
@@ -92,7 +94,7 @@ NOOPT
 
             for(const auto& entry : _g_syscall_map) {
                 unsigned char* p = (unsigned char*)entry.address;
-                for(int i=0; i<32; i++)
+                for(int i=0; i<30; i++) // stay inside the 32-byte stub
                     if (p[i] == 0x0F && p[i+1] == 0x05 && p[i+2] == 0xC3)
                         return (uint64_t)(p + i);
             }

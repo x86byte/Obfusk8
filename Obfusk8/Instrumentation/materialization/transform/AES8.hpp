@@ -290,7 +290,7 @@ constexpr uint32_t _obf_date_hash() {
 
             K8_FORCEINLINE uint32_t _char_hasher(char c) {
                 uint32_t h = _BSTRAP_IV;
-                if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')
+                if (c >= 'a' && c <= 'z')
                    c = (char)_L_SUB((int)c, 0x20);
                 uint8_t low_byte = (uint8_t)_L_XOR((h & 0xFF), (uint32_t)c);
                 uint8_t sub = aes_constexpr::sbox[low_byte];
