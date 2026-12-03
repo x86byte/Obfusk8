@@ -282,7 +282,11 @@ NOOPT
                     if (!hMod) return nullptr;
                     uint8_t* base = (uint8_t*)hMod;
                     PIMAGE_DOS_HEADER dos = (PIMAGE_DOS_HEADER)base;
-                    PIMAGE_NT_HEADERS nt = (PIMAGE_NT_HEADERS)(VALID_OBF_MBA_ADD(base, dos->e_lfanew));
+    #if defined(_WIN64)
+                    PIMAGE_NT_HEADERS64 nt = (PIMAGE_NT_HEADERS64)(VALID_OBF_MBA_ADD(base, dos->e_lfanew));
+    #else
+                    PIMAGE_NT_HEADERS32 nt = (PIMAGE_NT_HEADERS32)(VALID_OBF_MBA_ADD(base, dos->e_lfanew));
+    #endif
                     uint32_t expRva = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
                     if (expRva == 0) return nullptr;
                     PIMAGE_EXPORT_DIRECTORY exp = (PIMAGE_EXPORT_DIRECTORY)(VALID_OBF_MBA_ADD(base, expRva));
