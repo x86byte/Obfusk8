@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - improving
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake
+        shell: pwsh
+        run: cmake -S Obfusk8 -B build -G Ninja
+
+      - name: Build single target
+        shell: pwsh
+        run: cmake --build build
+
+      - name: Run self-test and static hardening verification
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Obfusk8/tests/run_tests.ps1
+
+      - name: Run PE header post-processing check
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File Obfusk8/SCRIPTS/obfuscate_pe.ps1 -Path "$env:TEMP/obfusk8_selftest/Obfusk8_hardened.exe"

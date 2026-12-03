@@ -1,0 +1,209 @@
+// Local self-tests for the keyed string engine.
+//
+// Coverage:
+//   - build identity and keyed hash pins
+//   - key expansion determinism and separation
+//   - block round trips at boundary seeds and key material
+//   - mix/unmix permutation over the full byte range
+//   - literal round trips at 0, 1, 15, 16, 17, 31, 32, 33, 127, 128, 129, 639
+//   - wide literal round trips at 0, 1, 15, 16, 17, 127, 128, 129, 319
+//   - non-ASCII bytes and Unicode wide text
+//   - wrong-key decryption and modified-ciphertext decryption must not recover
+//     the original plaintext
+//
+// The harness is standalone: it includes AES8.hpp directly and does not need
+// the rest of the instrumentation tree.
+
+#include "AES8.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <set>
+#include <string>
+
+static int failures = 0;
+
+static void check(bool ok, const char* label)
+{
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL %s\n", label);
+    }
+}
+
+static_assert(k8_identity::BUILD_HASH == 0x4D3C1FAAu, "unexpected build hash");
+static_assert(k8_identity::HASH_IV == 0xB72F30B7u, "unexpected hash iv");
+
+static_assert(k8_identity::hash_ascii("NtQueryInformationProcess") == 0xB77510C9u, "bad hash");
+static_assert(k8_identity::hash_ascii("KERNEL32.DLL") == 0x414668B2u, "bad hash");
+static_assert(k8_identity::hash_ascii("KERNELBASE.DLL") == 0x32816533u, "bad hash");
+static_assert(k8_identity::hash_ascii("LoadLibraryA") == 0x835B601Bu, "bad hash");
+static_assert(k8_identity::hash_wide(L"ntdll.dll") == 0x0D80C3D0u, "bad hash");
+static_assert(k8_identity::hash_wide(L"NtAllocateVirtualMemory") == 0x3AB216AFu, "bad hash");
+
+static void check_block_roundtrip(uint32_t seed, uint8_t k0, uint8_t k1, uint8_t k2, uint8_t k3)
+{
+    auto key = _k8_expand_key(seed, k0, k1, k2, k3);
+    const k8_kse::state s = k8_kse::from_key(key.data());
+    for (uint8_t seed_byte = 0; seed_byte < 32; ++seed_byte) {
+        uint8_t block[16];
+        for (int i = 0; i < 16; ++i)
+            block[i] = (uint8_t)(seed_byte * 31u + (unsigned)i * 17u + key[i]);
+        uint8_t original[16];
+        std::memcpy(original, block, 16);
+        aes_constexpr::EncryptBlock(block, key.data(), s);
+        check(std::memcmp(block, original, 16) != 0, "block encrypted");
+        aes_constexpr::DecryptBlock(block, key.data(), s);
+        check(std::memcmp(block, original, 16) == 0, "block roundtrip");
+    }
+}
+
+static void check_key_expansion()
+{
+    std::set<std::string> keys;
+    for (uint32_t seed = 0; seed < 64; ++seed) {
+        auto key = _k8_expand_key(seed, (uint8_t)seed, 0x5A, (uint8_t)(seed * 7u), 0xC3);
+        auto again = _k8_expand_key(seed, (uint8_t)seed, 0x5A, (uint8_t)(seed * 7u), 0xC3);
+        check(std::memcmp(key.data(), again.data(), 16) == 0, "key expansion deterministic");
+        keys.insert(std::string((const char*)key.data(), 16));
+    }
+    check(keys.size() == 64, "key expansion separates seeds");
+
+    auto zero = _k8_expand_key(0, 0, 0, 0, 0);
+    auto ones = _k8_expand_key(0xFFFFFFFFu, 0xFF, 0xFF, 0xFF, 0xFF);
+    check(std::memcmp(zero.data(), ones.data(), 16) != 0, "key expansion separates material");
+}
+
+static void check_permutation()
+{
+    const uint32_t seeds[] = { 0u, 1u, k8_identity::BUILD_HASH, 0xFFFFFFFFu, 0x5A17C9E3u };
+    for (uint32_t seed : seeds) {
+        auto key = _k8_expand_key(seed, 0x11, 0x22, 0x33, 0x44);
+        const k8_kse::state s = k8_kse::from_key(key.data());
+        bool seen[256] = {};
+        bool inverse_ok = true;
+        for (int x = 0; x < 256; ++x) {
+            uint8_t y = k8_kse::mix((uint8_t)x, s);
+            if (seen[y])
+                inverse_ok = false;
+            seen[y] = true;
+            if (k8_kse::unmix(y, s) != (uint8_t)x)
+                inverse_ok = false;
+        }
+        check(inverse_ok, "mix is a bijection");
+    }
+}
+
+static void check_negative_decrypt()
+{
+    auto key_a = _k8_expand_key(k8_identity::BUILD_HASH, 0xA1, 0x22, 0x63, 0xD4);
+    auto key_b = _k8_expand_key(k8_identity::BUILD_HASH, 0xA1, 0x22, 0x63, 0xD5);
+    const k8_kse::state sa = k8_kse::from_key(key_a.data());
+    const k8_kse::state sb = k8_kse::from_key(key_b.data());
+
+    uint8_t plain[16];
+    for (int i = 0; i < 16; ++i)
+        plain[i] = (uint8_t)(i * 13 + 7);
+
+    uint8_t cipher[16];
+    std::memcpy(cipher, plain, 16);
+    aes_constexpr::EncryptBlock(cipher, key_a.data(), sa);
+
+    uint8_t wrong[16];
+    std::memcpy(wrong, cipher, 16);
+    aes_constexpr::DecryptBlock(wrong, key_b.data(), sb);
+    check(std::memcmp(wrong, plain, 16) != 0, "wrong key does not recover plaintext");
+
+    uint8_t tampered[16];
+    std::memcpy(tampered, cipher, 16);
+    for (int bit = 0; bit < 8; ++bit) {
+        uint8_t candidate[16];
+        std::memcpy(candidate, tampered, 16);
+        candidate[5] ^= (uint8_t)(1u << bit);
+        uint8_t recovered[16];
+        std::memcpy(recovered, candidate, 16);
+        aes_constexpr::DecryptBlock(recovered, key_a.data(), sa);
+        check(std::memcmp(recovered, plain, 16) != 0, "tampered ciphertext does not recover plaintext");
+    }
+}
+
+static void check_hash_properties()
+{
+    check(k8_identity::hash_ascii(nullptr) == 0, "null ascii hash");
+    check(k8_identity::hash_wide(nullptr) == 0, "null wide hash");
+    check(k8_identity::hash_ascii("kernel32.dll") == k8_identity::hash_ascii("KERNEL32.DLL"),
+          "ascii hash is case insensitive");
+    check(k8_identity::hash_wide(L"ntdll.dll") == k8_identity::hash_wide(L"NTDLL.DLL"),
+          "wide hash is case insensitive");
+    check(k8_identity::hash_ascii("kernel32.dll") != k8_identity::hash_ascii("kernel33.dll"),
+          "ascii hash separates inputs");
+}
+
+int main()
+{
+    check_block_roundtrip(k8_identity::BUILD_HASH, 0xA1, 0x22, 0x63, 0xD4);
+    check_block_roundtrip(0, 0, 0, 0, 0);
+    check_block_roundtrip(0xFFFFFFFFu, 0xFF, 0xFF, 0xFF, 0xFF);
+    check_key_expansion();
+    check_permutation();
+    check_negative_decrypt();
+    check_hash_properties();
+
+    check(OBFUSCATE_STRING("") == "", "empty ascii");
+    check(OBFUSCATE_STRING("A") == "A", "one ascii");
+    check(OBFUSCATE_STRING("0123456789ABCDE") == "0123456789ABCDE", "fifteen ascii");
+    check(OBFUSCATE_STRING("0123456789ABCDEF") == "0123456789ABCDEF", "sixteen ascii");
+    check(OBFUSCATE_STRING("0123456789ABCDEF!") == "0123456789ABCDEF!", "seventeen ascii");
+    check(OBFUSCATE_STRING("1234567890123456789012345678901") == "1234567890123456789012345678901",
+          "thirty-one ascii");
+    check(OBFUSCATE_STRING("12345678901234567890123456789012") == "12345678901234567890123456789012",
+          "thirty-two ascii");
+    check(OBFUSCATE_STRING("123456789012345678901234567890123") == "123456789012345678901234567890123",
+          "thirty-three ascii");
+    check(OBFUSCATE_STRING("InternetWriteFile") == "InternetWriteFile", "pr28 repro ascii");
+    check(OBFUSCATE_STRING("0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "0123456789012345678901234567890123456789012345678901234567890123456789"
+                           "012345678") ==
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "0123456789012345678901234567890123456789012345678901234567890123456789"
+          "012345678",
+          "639 ascii");
+
+    check(OBFUSCATE_STRING("\x80\xFF\x01\x7F\xC3\xA9") == "\x80\xFF\x01\x7F\xC3\xA9",
+          "non-ascii narrow bytes");
+
+    check(OBFUSCATE_WSTRING(L"") == L"", "empty wide");
+    check(OBFUSCATE_WSTRING(L"A") == L"A", "one wide");
+    check(OBFUSCATE_WSTRING(L"\u00E9\u4E2D\u6587\xD83D\xDE00") == L"\u00E9\u4E2D\u6587\xD83D\xDE00",
+          "unicode wide");
+    check(OBFUSCATE_WSTRING(L"0123456789ABCDE") == L"0123456789ABCDE", "fifteen wide");
+    check(OBFUSCATE_WSTRING(L"0123456789ABCDEF") == L"0123456789ABCDEF", "sixteen wide");
+    check(OBFUSCATE_WSTRING(L"0123456789ABCDEF!") == L"0123456789ABCDEF!", "seventeen wide");
+    check(OBFUSCATE_WSTRING(L"InternetWriteFile") == L"InternetWriteFile", "pr28 repro wide");
+    check(OBFUSCATE_WSTRING(L"0123456789012345678901234567890123456789012345678901234567890123456789"
+                            L"0123456789012345678901234567890123456789012345678901234567890123456789"
+                            L"0123456789012345678901234567890123456789012345678901234567890123456789"
+                            L"012345678901234567890123456789012345678") ==
+          L"0123456789012345678901234567890123456789012345678901234567890123456789"
+          L"0123456789012345678901234567890123456789012345678901234567890123456789"
+          L"0123456789012345678901234567890123456789012345678901234567890123456789"
+          L"012345678901234567890123456789012345678",
+          "319 wide");
+
+    std::printf("k8 self-test failures=%d\n", failures);
+    return failures ? 1 : 0;
+}
