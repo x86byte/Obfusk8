@@ -1,4 +1,4 @@
-// Local self-tests for the keyed string engine.
+// self tests for the keyed string engine and mba macros
 //
 // Coverage:
 //   - build identity and keyed hash pins
@@ -11,10 +11,9 @@
 //   - wrong-key decryption and modified-ciphertext decryption must not recover
 //     the original plaintext
 //
-// The harness is standalone: it includes AES8.hpp directly and does not need
-// the rest of the instrumentation tree.
+// include the core header to use the public mba macros
 
-#include "AES8.hpp"
+#include "../Instrumentation/materialization/state/Obfusk8Core.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -139,8 +138,49 @@ static void check_hash_properties()
           "ascii hash separates inputs");
 }
 
+static void check_mba()
+{
+    // we compare with native ops across carries and wraparound
+    constexpr std::uint32_t values[] = {
+        0u, 1u, 2u, 0x55555555u, 0x7fffffffu, 0x80000000u, 0xaaaaaaaau, 0xffffffffu
+    };
+    constexpr std::uint32_t shifts[] = {0u, 1u, 2u, 3u, 31u, 32u, 63u};
+
+    for (const auto a : values) {
+        for (const auto b : values) {
+            check(OBF_MBA_ADD(a, b) == a + b, "mba add");
+            check(OBF_MBA_SUB(a, b) == a - b, "mba subtract");
+            check(OBF_MBA_XOR(a, b) == (a ^ b), "mba xor");
+        }
+        check(OBF_MBA_NOT(a) == ~a, "mba not");
+        check(OBF_MBA_MUL_CONST3(a) == a * 3u, "mba multiply by three");
+
+        // we use wider arithmetics to check the shift boundary
+        for (const auto shift : shifts) {
+            const std::uint64_t factor = (std::uint64_t{1} << shift) - 1u;
+            check(OBF_MBA_MUL_CONST_ALT(a, shift) == static_cast<std::uint32_t>(a * factor),
+                  "mba multiply by shift mask");
+        }
+    }
+
+    // count calls made through the public macros
+    int calls = 0;
+    const auto read = [&calls](std::uint32_t value) {
+        ++calls;
+        return value;
+    };
+
+    const auto sum = OBF_MBA_ADD(read(1u), read(2u));
+    check(sum == 3u && calls == 2, "mba evaluates binary operands 1x");
+    calls = 0;
+    const auto product = OBF_MBA_MUL_CONST3(read(2u));
+    check(product == 6u && calls == 1, "mba evaluates unary operands 1x");
+}
+
 int main()
 {
+    // le calls
+    check_mba();
     check_block_roundtrip(k8_identity::BUILD_HASH, 0xA1, 0x22, 0x63, 0xD4);
     check_block_roundtrip(0, 0, 0, 0, 0);
     check_block_roundtrip(0xFFFFFFFFu, 0xFF, 0xFF, 0xFF, 0xFF);

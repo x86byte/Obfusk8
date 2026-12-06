@@ -193,57 +193,43 @@ NOOPT
     #pragma region MBA
     // --------------------------------------
     
-        #define OBF_MBA_ADD(a, b) ( \
-            ( ((unsigned int)(a) | (unsigned int)(b)) + ((unsigned int)(a) & (unsigned int)(b)) ) \
-            - ( ((unsigned int)(a) ^ (unsigned int)(b)) ) \
-            + ( ((unsigned int)(a) ^ (unsigned int)(b)) + 2U * ((unsigned int)(a) & (unsigned int)(b)) ) \
-            - ( ((unsigned int)(a) | (unsigned int)(b)) - ((unsigned int)(a) & (unsigned int)(b)) ) \
-            + ( ((unsigned int)(a) & ~(unsigned int)(b)) + ((unsigned int)(b) & ~(unsigned int)(a)) + 2U * ((unsigned int)(a) & (unsigned int)(b)) ) \
-            ^ ( (((unsigned int)(a) | (unsigned int)(b))) - ((unsigned int)(a) & (unsigned int)(b)) ) \
-            ^ ( (((unsigned int)(a)) | ((unsigned int)(b))) & ~(((unsigned int)(a)) & ((unsigned int)(b))) ) \
-        )
-    
-        #define OBF_MBA_SUB(a, b) ( \
-            ( ((unsigned int)(a)) + (~(unsigned int)(b)) + 1U ) \
-            ^ ( ((unsigned int)(a)) ^ ((~(unsigned int)(b)) ^ 1U) ) \
-            + ( ((unsigned int)(a) ^ ((unsigned int)(b) ^ 0xFFFFFFFFU)) + 2U * ((unsigned int)(a) & ((unsigned int)(b) ^ 0xFFFFFFFFU)) + 1U ) \
-            - ( ((unsigned int)(a)) & (((unsigned int)(a)) - ((unsigned int)(b))) ) \
-            + ( (((unsigned int)(a) | ~(unsigned int)(b))) - (~(unsigned int)(b)) ) \
-            ^ ( (((unsigned int)(a)) | ((unsigned int)(b))) - ((unsigned int)(a) & (unsigned int)(b)) ) \
-        )
-    
-        #define OBF_MBA_XOR(a, b) ( \
-            ( (((unsigned int)(a)) & (~(unsigned int)(b))) | ((~(unsigned int)(a)) & ((unsigned int)(b))) ) \
-            ^ ( ((unsigned int)(a) | (unsigned int)(b)) - ((unsigned int)(a) & (unsigned int)(b)) ) \
-            ^ ( ~(~(unsigned int)(a) & ~(unsigned int)(b)) & ~( (unsigned int)(a) & (unsigned int)(b) ) ) \
-            ^ ( (((unsigned int)(a)) | ((unsigned int)(b))) & (~((unsigned int)(a)) | ~(unsigned int)(b)) ) \
-            + ( ((unsigned int)(a) + (unsigned int)(b)) - 2 * ((unsigned int)(a) & (unsigned int)(b)) ) \
-        )
-    
-        #define OBF_MBA_NOT(a) ( \
-            ( ((unsigned int)(a)) ^ 0xFFFFFFFFU ) \
-            ^ ( ~((unsigned int)(a)) ) \
-            + ( (0U - 1U) ^ ((unsigned int)(a)) ) \
-            - ( 2 * (~((unsigned int)(a)) & ((unsigned int)(a))) ) \
-            + ( 0xFFFFFFFFU - ((unsigned int)(a)) ) \
-            ^ ( ~((unsigned int)(a)) | 0U ) \
-        )
-    
-        #define OBF_MBA_MUL_CONST3(x) ( \
-            ( (((unsigned int)(x)) << 1) + ((unsigned int)(x)) ) \
-            ^ ( ((unsigned int)(x) << 2) - ((unsigned int)(x)) ) \
-            + ( ((unsigned int)(x)) + ((unsigned int)(x)) + ((unsigned int)(x)) ) \
-            - ( ((unsigned int)(x)) & (~( ((unsigned int)(x)) << 1 )) ) \
-            + ( (((unsigned int)(x)) | ((unsigned int)(x)) << 1 ) - ( ((unsigned int)(x)) & ((unsigned int)(x)) << 1 ) ) \
-        )
-    
-        #define OBF_MBA_MUL_CONST_ALT(x, c) ( \
-            ( ((unsigned int)(x)) << (c) ) - ((unsigned int)(x)) \
-            ^ ( ((unsigned int)(x)) * ((1U << (c)) - 1U) ) \
-            + ( ( ( ((unsigned int)(x)) << (c) ) ^ ((unsigned int)(x)) ) - ( ( ( ((unsigned int)(x)) << (c) ) & ((unsigned int)(x)) ) << 1 ) ) \
-            + ( (((unsigned int)(x)) << (c)) | ((unsigned int)(x)) ) - ( ((unsigned int)(x)) & ((unsigned int)(x)) << (c) ) \
-        )
-    
+        namespace obf_mba {
+            // keep 2^32
+            constexpr std::uint32_t add(std::uint32_t a, std::uint32_t b) {
+                return (a ^ b) + 2u * (a & b);
+            }
+
+            constexpr std::uint32_t subtract(std::uint32_t a, std::uint32_t b) {
+                return a + ~b + 1u;
+            }
+
+            constexpr std::uint32_t bit_xor(std::uint32_t a, std::uint32_t b) {
+                return (a | b) - (a & b);
+            }
+
+            constexpr std::uint32_t bit_not(std::uint32_t value) {
+                return 0xffffffffu - value;
+            }
+
+            constexpr std::uint32_t multiply_by_three(std::uint32_t value) {
+                return (value << 1u) + value;
+            }
+
+            // we multiply by 2^shift minus 1 w/o shifting past the word
+            constexpr std::uint32_t multiply_by_shift_mask(std::uint32_t value, std::uint32_t shift) {
+                const std::uint32_t shifted = shift < 32u ? value << shift : 0u;
+                return shifted - value;
+            }
+        }
+
+        // we'll keep the macro names and check each argument once
+        #define OBF_MBA_ADD(a, b) (::obf_mba::add(static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b)))
+        #define OBF_MBA_SUB(a, b) (::obf_mba::subtract(static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b)))
+        #define OBF_MBA_XOR(a, b) (::obf_mba::bit_xor(static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b)))
+        #define OBF_MBA_NOT(a) (::obf_mba::bit_not(static_cast<std::uint32_t>(a)))
+        #define OBF_MBA_MUL_CONST3(x) (::obf_mba::multiply_by_three(static_cast<std::uint32_t>(x)))
+        #define OBF_MBA_MUL_CONST_ALT(x, c) (::obf_mba::multiply_by_shift_mask(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(c)))
+
     // --------------------------------------
     #pragma endregion MBA
     
