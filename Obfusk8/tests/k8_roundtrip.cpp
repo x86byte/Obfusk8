@@ -223,6 +223,12 @@ int main()
           "012345678",
           "639 ascii");
 
+    check(OBFUSCATE_STRING("A\0B") == std::string("A\0B", 3), "embedded null");
+    check(OBFUSCATE_STRING("\0") == std::string(1, '\0'), "explicit trailing null");
+    check(OBFUSCATE_STRING("0123456789ABCDE\0F") == std::string("0123456789ABCDE\0F", 17),
+          "null at block boundary");
+    check(OBFUSCATE_WSTRING(L"A\0B") == std::wstring(L"A\0B", 3), "embedded null wide");
+
     check(OBFUSCATE_STRING("\x80\xFF\x01\x7F\xC3\xA9") == "\x80\xFF\x01\x7F\xC3\xA9",
           "non-ascii narrow bytes");
 
