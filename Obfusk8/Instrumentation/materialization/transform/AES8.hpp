@@ -521,18 +521,14 @@ NOOPT
                         out_raw[chunk * 16 + j] = block[j];
                 }
                 using result_t = conditional_t<(sizeof(_CharT) > 1), wstring, string>;
+                const size_t len = raw_size / sizeof(_CharT) - 1;
                 result_t result;
                 if constexpr (sizeof(_CharT) > 1) {
-                    size_t wlen = raw_size / sizeof(wchar_t);
-                    if (wlen > 0) --wlen;
-                    result.resize(wlen);
-                    for (size_t i = 0; i < wlen; ++i)
+                    result.resize(len);
+                    for (size_t i = 0; i < len; ++i)
                         result[i] = (wchar_t)((uint16_t)out_raw[i*2] | ((uint16_t)out_raw[i*2+1] << 8));
                 } else {
-                    size_t final_len = raw_size;
-                    for (size_t i = 0; i < final_len; ++i)
-                        if (out_raw[i] == 0) { final_len = i; break; }
-                    result = string((char*)out_raw, final_len);
+                    result.assign(reinterpret_cast<const char*>(out_raw), len);
                 }
                 memset(&sbox, 0, sizeof(sbox));
                 memset(runtime_key, 0, 16);
