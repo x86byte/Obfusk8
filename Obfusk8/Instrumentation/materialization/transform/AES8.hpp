@@ -427,6 +427,8 @@ NOOPT
             #define PICK_SECTION(idx) PACKER_SECTION_##idx
 
             #if defined(_MSC_VER) || defined(__clang__)
+                #pragma warning(push)
+                #pragma warning(disable:4325)
                 #pragma section(".reloc", read, write)
                 #pragma section(".bss", read, write)
                 #pragma section(".tls", read, write)
@@ -438,6 +440,7 @@ NOOPT
                 #pragma section(".gfids", read, write)
                 #pragma section(".eh_frame", read, write)
                 #pragma section(".giats", read, write)
+                #pragma warning(pop)
             #endif
 
             #if defined(_MSC_VER) || defined(__clang__)
