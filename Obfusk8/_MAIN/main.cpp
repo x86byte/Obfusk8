@@ -3,221 +3,187 @@
 #include "../Instrumentation/materialization/state/Obfusk8Core.hpp"
 #include <cstdio>
 #include <iostream>
+#include <memory>
 
 using namespace std;
 
 void
-REG_CALLE(RegistryAPI* _RegistryAPI)
+REG_CALLE(RegistryAPI* api)
 {
-    char            readBuffer[256];
-    HKEY            hKey;
-    DWORD           bufferSize = sizeof(readBuffer), dwDisposition, type = 0;
-
-    LSTATUS status = _RegistryAPI->pRegCreateKeyExA(
-        HKEY_CURRENT_USER,
-        OBFUSCATE_STRING("Software\\Obfusk8").c_str(),
-        0,
-        NULL,
-        REG_OPTION_NON_VOLATILE,
-        KEY_ALL_ACCESS,
-        NULL,
-        &hKey,
-        &dwDisposition
-    );
-
     auto valName = OBFUSCATE_STRING("Obfusk8");
     auto valData = OBFUSCATE_STRING("_Obfusk8");
-    status = _RegistryAPI->pRegSetValueExA(
-        hKey,
-        valName.c_str(),
-        0,
-        REG_SZ,
-        reinterpret_cast<const BYTE*>(valData.c_str()),
-        valData.length() + 1
+    HKEY key;
+    LSTATUS status = api->pRegCreateKeyExA(
+        HKEY_CURRENT_USER, OBFUSCATE_STRING("Software\\Obfusk8").c_str(),
+        0, nullptr, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE | KEY_QUERY_VALUE,
+        nullptr, &key, nullptr
     );
+    if (status != ERROR_SUCCESS) {
+        cerr << "RegCreateKeyExA failed: " << status << endl;
+        return;
+    }
 
-    status = _RegistryAPI->pRegQueryValueExA(
-        hKey,
-        valName.c_str(),
-        NULL,
-        &type,
-        reinterpret_cast<LPBYTE>(readBuffer),
-        &bufferSize
-    );
-
-    _RegistryAPI->pRegCloseKey(hKey);
+    status = api->pRegSetValueExA(key, valName.c_str(), 0, REG_SZ,
+        reinterpret_cast<const BYTE*>(valData.c_str()), static_cast<DWORD>(valData.size() + 1));
+    if (status == ERROR_SUCCESS) {
+        BYTE buffer[256];
+        DWORD size = sizeof(buffer);
+        status = api->pRegQueryValueExA(key, valName.c_str(), nullptr, nullptr, buffer, &size);
+    }
+    api->pRegCloseKey(key);
+    if (status != ERROR_SUCCESS)
+        cerr << "Registry value access failed: " << status << endl;
 }
 
-
-bool _check = false;
-
-HANDLE
-check(NetworkingAPI* _NetworkingAPI) {
-    HANDLE _handle = _NetworkingAPI->pInternetOpenA(
+void
+Net_CALLE(NetworkingAPI* api)
+{
+    auto host = OBFUSCATE_STRING("127.0.0.1");
+    HINTERNET session = api->pInternetOpenA(
         OBFUSCATE_STRING("StealthClient/1.0").c_str(),
-        INTERNET_OPEN_TYPE_DIRECT,
-        NULL, NULL, 0
+        INTERNET_OPEN_TYPE_DIRECT, nullptr, nullptr, 0
     );
-    if (!_handle) {
-        _check = false;
+    if (!session) {
+        cerr << "InternetOpenA failed" << endl;
+        return;
     }
 
-    _check = true;
-    return _handle;
-}
-
-
-void
-Net_CALLE(NetworkingAPI* _NetworkingAPI)
-{
-    HANDLE _handle = check(_NetworkingAPI);
-    if ((_check) && !(_handle)) {
-        if ((_NetworkingAPI->pInternetConnectA(
-            _handle,
-            OBFUSCATE_STRING("198.28.28.1").c_str(),
-            INTERNET_DEFAULT_HTTP_PORT,
-            NULL, NULL,
-            INTERNET_SERVICE_HTTP,
-            0, 0
-        ))) {
-        }
-    }
-
+    HINTERNET connection = api->pInternetConnectA(
+        session, host.c_str(), INTERNET_DEFAULT_HTTP_PORT,
+        nullptr, nullptr, INTERNET_SERVICE_HTTP, 0, 0
+    );
+    if (connection)
+        api->pInternetCloseHandle(connection);
+    api->pInternetCloseHandle(session);
+    if (!connection)
+        cerr << "InternetConnectA failed" << endl;
 }
 
 void
-Cryp_CALLE(CryptographyAPI* _CryptographyAPI)
+Cryp_CALLE(CryptographyAPI* api)
 {
-    HCRYPTPROV hProv = 0, hHash = 0, hKey = 0;
-    if (!_CryptographyAPI->pCryptAcquireContextA(&hProv, NULL, NULL, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) {
-        if (_CryptographyAPI->pGetLastError && _CryptographyAPI->pGetLastError() == NTE_BAD_KEYSET) {
-            cout << OBFUSCATE_STRING("NTE_BAD_KEYSET, trying to create a new keyset (for testing only).\n").c_str();
-            if (!_CryptographyAPI->pCryptAcquireContextA(&hProv, NULL, NULL, PROV_RSA_AES, CRYPT_NEWKEYSET))
-            {
-            }
+    struct CryptoHandles {
+        CryptographyAPI* api;
+        HCRYPTPROV provider = 0;
+        HCRYPTHASH hash = 0;
+        HCRYPTKEY key = 0;
+
+        explicit CryptoHandles(CryptographyAPI* api) : api(api) {}
+        CryptoHandles(const CryptoHandles&) = delete;
+        CryptoHandles& operator=(const CryptoHandles&) = delete;
+
+        ~CryptoHandles() {
+            if (key) api->pCryptDestroyKey(key);
+            if (hash) api->pCryptDestroyHash(hash);
+            if (provider) api->pCryptReleaseContext(provider, 0);
         }
-        else {
-        }
+    } handles{api};
+
+    auto password = OBFUSCATE_STRING("Obfusk8!");
+    if (!api->pCryptAcquireContextA(&handles.provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) ||
+        !api->pCryptCreateHash(handles.provider, CALG_SHA_256, 0, 0, &handles.hash) ||
+        !api->pCryptHashData(handles.hash, reinterpret_cast<const BYTE*>(password.data()),
+                             static_cast<DWORD>(password.size()), 0) ||
+        !api->pCryptDeriveKey(handles.provider, CALG_AES_128, handles.hash, 0, &handles.key)) {
+        const DWORD error = GetLastError();
+        cerr << "CryptoAPI key setup failed: " << error << endl;
+        return;
     }
 
-    if (!_CryptographyAPI->pCryptCreateHash(hProv, CALG_SHA_256, 0, 0, &hHash)){}
-    if (!_CryptographyAPI->pCryptHashData(hHash, (const BYTE*)OBFUSCATE_STRING("Obfusk8!").c_str(), (DWORD)strlen(OBFUSCATE_STRING("Obfusk8!").c_str()), 0)){}
-    if (!_CryptographyAPI->pCryptDeriveKey(hProv, CALG_AES_128, hHash, 0, &hKey)){}
+    auto text = OBFUSCATE_STRING("Obfusk8 C++17");
+    DWORD len = static_cast<DWORD>(text.size() + 1);
+    DWORD capacity = len;
+    if (!api->pCryptEncrypt(handles.key, 0, TRUE, 0, nullptr, &capacity, 0)) {
+        cerr << "CryptEncrypt size query failed" << endl;
+        return;
+    }
 
-    auto obfTestData = OBFUSCATE_STRING("Obfusk8 C++17");
-    std::vector<BYTE> dataBuffer(obfTestData.begin(), obfTestData.end());
-    dataBuffer.push_back(0);
-    DWORD dataLen = (DWORD)dataBuffer.size();
-    DWORD bufferLen = dataLen;
-
-    if (!_CryptographyAPI->pCryptEncrypt(hKey, 0, TRUE, 0, NULL, &bufferLen, 0)){}
-
-    dataBuffer.resize(bufferLen);
-
-    std::vector<BYTE> encryptedBuffer = dataBuffer;
-    memcpy(encryptedBuffer.data(), obfTestData.c_str(), dataLen);
-    DWORD encryptedDataLen = dataLen;
-
-    if (!_CryptographyAPI->pCryptEncrypt(hKey, 0, TRUE, 0, encryptedBuffer.data(), &encryptedDataLen, (DWORD)encryptedBuffer.size())){}
-
-    std::vector<BYTE> decryptedBuffer = encryptedBuffer;
-    DWORD decryptedDataLen = encryptedDataLen;
-
-    if (!_CryptographyAPI->pCryptDecrypt(hKey, 0, TRUE, 0, decryptedBuffer.data(), &decryptedDataLen)) {}
-
-    //cout << OBFUSCATE_STRING("CryptDecrypt: SUCCESS\n").c_str();
-
-    decryptedBuffer.resize(decryptedDataLen);
-
-    //cout << OBFUSCATE_STRING("Decrypted String: ").c_str() << (char*)decryptedBuffer.data() << endl;
+    vector<BYTE> data(capacity);
+    memcpy(data.data(), text.c_str(), len);
+    if (!api->pCryptEncrypt(handles.key, 0, TRUE, 0, data.data(), &len, capacity)) {
+        cerr << "CryptEncrypt failed" << endl;
+        return;
+    }
+    if (!api->pCryptDecrypt(handles.key, 0, TRUE, 0, data.data(), &len)) {
+        cerr << "CryptDecrypt failed" << endl;
+        return;
+    }
+    if (len != text.size() + 1 || memcmp(data.data(), text.c_str(), len) != 0)
+        cerr << "Decrypted text differs from input" << endl;
 }
 
 void
-ProcMan_CALLE(ProcessAPI* _ProcessManipulationAPIs)
+ProcMan_CALLE(ProcessAPI* api)
 {
-    DWORD pid = _ProcessManipulationAPIs->pGetCurrentProcessId();
-    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Current Process ID: ").c_str() << pid << endl;
+    DWORD pid = api->pGetCurrentProcessId();
+    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Current Process ID: ") << pid << endl;
 
-    HANDLE hProcess = _ProcessManipulationAPIs->pOpenProcess(PROCESS_ALL_ACCESS, FALSE, pid);
-    if (!hProcess) {
-        cerr << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - ERROR] OpenProcess failed with error: ").c_str() << GetLastError() << endl;
+    const DWORD access = PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ;
+    unique_ptr<void, decltype(&CloseHandle)> process(api->pOpenProcess(access, FALSE, pid), CloseHandle);
+    if (!process) {
+        const DWORD error = GetLastError();
+        cerr << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - ERROR] OpenProcess failed with error: ") << error << endl;
+        return;
     }
+    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Successfully opened current process.") << endl;
 
-    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Successfully opened current process.").c_str() << endl;
-
-    const SIZE_T allocSize = 1024;
-    LPVOID remoteMem = _ProcessManipulationAPIs->pVirtualAllocEx(hProcess, nullptr, allocSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!remoteMem) {
+    auto release = [&process](void* address) { VirtualFreeEx(process.get(), address, 0, MEM_RELEASE); };
+    char buffer[1024] = {};
+    unique_ptr<void, decltype(release)> memory(
+        api->pVirtualAllocEx(process.get(), nullptr, sizeof(buffer), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE),
+        release);
+    if (!memory) {
+        const DWORD error = GetLastError();
+        cerr << "VirtualAllocEx failed with error: " << error << endl;
+        return;
     }
+    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Memory allocated at address: ") << memory.get() << endl;
 
-    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Memory allocated at address: ").c_str() << remoteMem << std::endl;
-
+    auto text = OBFUSCATE_STRING("Obfusk8 C++17");
     SIZE_T bytesWritten = 0;
-    if (!_ProcessManipulationAPIs->pWriteProcessMemory(hProcess, remoteMem, OBFUSCATE_STRING("Obfusk8 C++17").c_str(), strlen(OBFUSCATE_STRING("Obfusk8 C++17").c_str()) + 1, &bytesWritten)) {
-        std::cerr << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - ERROR] WriteProcessMemory failed with error: ").c_str() << GetLastError() << std::endl;
+    if (!api->pWriteProcessMemory(process.get(), memory.get(), text.c_str(), text.size() + 1, &bytesWritten)) {
+        const DWORD error = GetLastError();
+        cerr << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - ERROR] WriteProcessMemory failed with error: ") << error << endl;
+        return;
     }
+    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Wrote ") << bytesWritten << OBFUSCATE_STRING(" bytes to allocated memory.") << endl;
 
-    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Wrote ").c_str() << bytesWritten << OBFUSCATE_STRING(" bytes to allocated memory.").c_str() << endl;
-
-    char buffer[1024] = { 0 };
     SIZE_T bytesRead = 0;
-    if (!_ProcessManipulationAPIs->pReadProcessMemory(hProcess, remoteMem, buffer, sizeof(buffer), &bytesRead)) {
-        cerr << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - ERROR] ReadProcessMemory failed with error: ").c_str() << GetLastError() << endl;
+    if (!api->pReadProcessMemory(process.get(), memory.get(), buffer, bytesWritten, &bytesRead)) {
+        const DWORD error = GetLastError();
+        cerr << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - ERROR] ReadProcessMemory failed with error: ") << error << endl;
+        return;
     }
-
-    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Read ").c_str() << bytesRead << OBFUSCATE_STRING(" bytes from allocated memory: ").c_str() << buffer << endl;
+    cout << OBFUSCATE_STRING("-> [ProcessManipulationAPIs - INFO] Read ") << bytesRead
+         << OBFUSCATE_STRING(" bytes from allocated memory: ") << buffer << endl;
 }
 
 void
 CALLEE()
 {
-#pragma region USING
-    // --------------------------------------
-            // ProcessManipulationAPIs
-            ProcessAPI* _ProcessManipulationAPIs = new ProcessAPI;
-            if (!(_ProcessManipulationAPIs->IsInitialized() == TRUE)) {
-                std::cout << OBFUSCATE_STRING("something are wrong in ProcessManipulationAPIs!! isn't Initialized...\n").c_str();
-                delete _ProcessManipulationAPIs;
-            }
-            else {
-                ProcMan_CALLE(_ProcessManipulationAPIs);
-                delete _ProcessManipulationAPIs;
-            }
-        
-            // CryptographyAPIs
-            CryptographyAPI* _CryptographyAPI = new CryptographyAPI;
-            if (!(_CryptographyAPI->IsInitialized() == TRUE)) {
-                std::cout << OBFUSCATE_STRING("something are wrong in CryptographyAPI!! isn't Initialized...\n").c_str();
-                delete _CryptographyAPI;
-            }
-            else {
-                Cryp_CALLE(_CryptographyAPI);
-                delete _CryptographyAPI;
-            }
-        
-            // NetworkingAPIs
-            NetworkingAPI* _NetworkingAPI = new NetworkingAPI;
-            if (!(_NetworkingAPI->IsInitialized() == TRUE)) {
-                std::cout << OBFUSCATE_STRING("something are wrong in NetworkingAPI!! isn't Initialized...\n").c_str();
-                delete _NetworkingAPI;
-            }
-            else {
-                Net_CALLE(_NetworkingAPI);
-                delete _NetworkingAPI;
-            }
-        
-            // RegistryAPIs
-            RegistryAPI* _RegistryAPI = new RegistryAPI;
-            if (!(_RegistryAPI->IsInitialized() == TRUE)) {
-                std::cout << OBFUSCATE_STRING("something are wrong in RegistryAPIs!! isn't Initialized...\n").c_str();
-                delete _RegistryAPI;
-            }
-            else {
-                REG_CALLE(_RegistryAPI);
-                delete _RegistryAPI;
-            }
-    // --------------------------------------
-#pragma endregion USING
+    ProcessAPI process;
+    if (process.IsInitialized())
+        ProcMan_CALLE(&process);
+    else
+        cerr << "ProcessAPI initialization failed" << endl;
+
+    CryptographyAPI crypto;
+    if (crypto.IsInitialized())
+        Cryp_CALLE(&crypto);
+    else
+        cerr << "CryptographyAPI initialization failed" << endl;
+
+    NetworkingAPI network;
+    if (network.IsInitialized())
+        Net_CALLE(&network);
+    else
+        cerr << "NetworkingAPI initialization failed" << endl;
+
+    RegistryAPI registry;
+    if (registry.IsInitialized())
+        REG_CALLE(&registry);
+    else
+        cerr << "RegistryAPI initialization failed" << endl;
 }
 
 _main({
@@ -235,6 +201,9 @@ _main({
 
           if (pMsgBoxA)
               pMsgBoxA(nullptr, OBFUSCATE_STRING("Obfusk8 Library Ready to use :3\n").c_str(), OBFUSCATE_STRING("Ready").c_str(), 0);
+
+          if (hUser32)
+              FreeLibrary(hUser32);
 
           CALLEE();
 
