@@ -1931,7 +1931,7 @@ NOOPT
     
     
         #define OBF_BOGUS_FLOW_LABYRINTH() \
-            do { \
+            [] { \
                 volatile unsigned int _bfl_counter = (unsigned int)__COUNTER__ ^ (unsigned int)_obf_global_opaque_seed; \
                 volatile unsigned int _bfl_loop_var = OBF_MBA_XOR(_bfl_counter, (unsigned int)OBF_CALL_ANY_LOCAL_JUNK()); \
                 _bfl_loop_var %= (5 + (OBF_CALL_ANY_LOCAL_JUNK() & 3)); \
@@ -1994,11 +1994,11 @@ NOOPT
             _bfl_exit_labyrinth: \
                 _obf_global_opaque_seed = OBF_MBA_XOR(_obf_global_opaque_seed, (int)0x1AB71214); \
                 OBF_CALL_ANY_LOCAL_JUNK(); NOP(); \
-            } while(0)
+            }()
     
     
         #define OBF_BOGUS_FLOW_GRID() \
-            do { \
+            [] { \
                 volatile unsigned int _bfg_state_x = (unsigned int)__LINE__ % 3; \
                 volatile unsigned int _bfg_state_y = (unsigned int)__TIME__[0] % 3; \
                 volatile unsigned int _bfg_initial_iter_val_obf = OBF_MBA_ADD(3U, (unsigned int)OBF_CALL_ANY_LOCAL_JUNK() & 1U); \
@@ -2059,10 +2059,10 @@ NOOPT
             _bfg_grid_exit: \
                 _obf_global_opaque_seed = OBF_MBA_XOR(_obf_global_opaque_seed, (int)0x621D3E17 ^ (int)OBF_CALL_ANY_LOCAL_JUNK()); \
                 OBF_CALL_ANY_LOCAL_JUNK(); \
-            } while(0)
+            }()
     
         #define OBF_BOGUS_FLOW_SCRAMBLE() \
-            do { \
+            [] { \
                 volatile unsigned int _bfs_mode = ((unsigned int)__TIME__[1] + (unsigned int)_obf_global_opaque_seed) % 4; \
                 volatile int _bfs_accumulator = OBF_CALL_ANY_LOCAL_JUNK(); \
                 int _bfs_loop_count = 2 + (OBF_CALL_ANY_LOCAL_JUNK() & 1); \
@@ -2128,7 +2128,7 @@ NOOPT
             _bfs_scramble_exit: \
                 _obf_global_opaque_seed = OBF_MBA_XOR(_obf_global_opaque_seed, 0x5C2A3B1E ^ _bfs_accumulator); \
                 OBF_CALL_ANY_LOCAL_JUNK(); NOP(); OBF_CALL_ANY_LOCAL_JUNK(); \
-            } while(0)
+            }()
     
     // --------------------------------------
     #pragma endregion _BOGUS_CONTROL_FLOW_
@@ -2137,7 +2137,7 @@ NOOPT
     // --------------------------------------
     
         #define OBF_BOGUS_FLOW_STORM() \
-            do { \
+            [] { \
                 volatile unsigned int _stm_seed  = (unsigned int)__COUNTER__ ^ (unsigned int)_obf_global_opaque_seed; \
                 volatile uint64_t _stm_tsc       = __rdtsc(); \
                 volatile unsigned int _stm_acc   = (unsigned int)OBF_MBA_MUL_CONST3(_stm_seed ^ (unsigned int)(_stm_tsc & 0xFFFFu)); \
@@ -2192,10 +2192,10 @@ NOOPT
                 _obf_global_opaque_seed = OBF_MBA_XOR(_obf_global_opaque_seed, \
                     (int)0xFEEDF00DU ^ (int)_stm_acc ^ (int)_stm_key); \
                 OBF_CALL_ANY_LOCAL_JUNK(); NOP(); \
-            } while(0)
+            }()
 
         #define OBF_BOGUS_FLOW_VORTEX() \
-            do { \
+            [] { \
                 volatile unsigned int _vx_state = ((unsigned int)__TIME__[6] + (unsigned int)_obf_global_opaque_seed) % 7U; \
                 volatile unsigned int _vx_spin  = OBF_MBA_MUL_CONST3((unsigned int)__COUNTER__ ^ (unsigned int)_obf_global_opaque_seed); \
                 volatile unsigned int _vx_depth = (OBF_CALL_ANY_LOCAL_JUNK() & 3U) + 2U; \
@@ -2232,10 +2232,10 @@ NOOPT
                 _obf_global_opaque_seed = OBF_MBA_XOR(_obf_global_opaque_seed, \
                     (int)0xC0FFEEU ^ (int)_vx_acc ^ (int)_vx_spin); \
                 OBF_CALL_ANY_LOCAL_JUNK(); NOP(); OBF_CALL_ANY_LOCAL_JUNK(); \
-            } while(0)
+            }()
 
         #define OBF_BOGUS_FLOW_WEAVER() \
-            do { \
+            [] { \
                 volatile unsigned int _weave_idx = (unsigned int)__COUNTER__ ^ (unsigned int)_obf_global_opaque_seed; \
                 volatile unsigned int _weave_max_hops = 3U + (OBF_CALL_ANY_LOCAL_JUNK() & 3U); \
                 volatile unsigned int _weave_current_hop = 0; \
@@ -2293,7 +2293,7 @@ NOOPT
             _weave_exit_point: \
                 _obf_global_opaque_seed = OBF_MBA_XOR(_obf_global_opaque_seed, (int)0xDEADBEEF ^ (int)_weave_state_var); \
                 OBF_CALL_ANY_LOCAL_JUNK(); NOP(); \
-            } while(0)
+            }()
     
     
         #define OBF_BOGUS_FLOW_CASCADE() \
@@ -2346,7 +2346,7 @@ NOOPT
     
     
         #define OBF_BOGUS_FLOW_CYCLONE() \
-            do { \
+            [] { \
                 volatile unsigned int _cyc_state = ((unsigned int)__TIME__[2] + (unsigned int)_obf_global_opaque_seed) % 5; \
                 volatile int _cyc_counter = OBF_CALL_ANY_LOCAL_JUNK() & 0x7; \
                 volatile unsigned int _cyc_acc = (unsigned int)__COUNTER__; \
@@ -2405,7 +2405,7 @@ NOOPT
             _cyclone_exit_loop: \
                 _obf_global_opaque_seed = OBF_MBA_XOR(_obf_global_opaque_seed, (int)0xC1C0FFEE ^ (int)_cyc_acc); \
                 OBF_CALL_ANY_LOCAL_JUNK(); NOP(); \
-            } while(0)
+            }()
     
     
             #pragma region OBF_ICFF_COMMON_DEFS
