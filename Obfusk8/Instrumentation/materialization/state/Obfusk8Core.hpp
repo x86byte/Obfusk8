@@ -3544,7 +3544,7 @@ NOOPT
                 } else {\
                      CALLER(); \
                 }\
-                return (int)(ret & 0xFF) ^ (int)((0x0B8FU & 0x0B8FU) ^ (unsigned int)__LINE__); \
+                return 0; \
             }
     // --------------------------------------
     
