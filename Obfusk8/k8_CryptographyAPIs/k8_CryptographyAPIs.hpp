@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include <memory>
 #include <wincrypt.h>
 #include "../Instrumentation/materialization/state/Obfusk8Core.hpp"
 #include <cstdio>
@@ -89,11 +90,17 @@ namespace k8_CryptographyAPIs
                     resolveAPIs();
                 }
 
+                CryptographyAPI(const CryptographyAPI&) = default;
+                CryptographyAPI& operator=(const CryptographyAPI&) = default;
+
                 bool IsInitialized() const {
                     return m_initialized;
                 }
 
             private:
+                std::shared_ptr<void> m_advapi32;
+                std::shared_ptr<void> m_crypt32;
+
                 void resolveAPIs() 
                 {
                     this->pLoadLibraryA = reinterpret_cast<LoadLibraryA_t>(
@@ -114,12 +121,14 @@ namespace k8_CryptographyAPIs
                         printf("CRITICAL: Failed to load advapi32.dll using resolved pLoadLibraryA. Many crypto functions will be unavailable.\n");
                         return;
                     }
+                    m_advapi32.reset(hAdvApi32, FreeLibrary);
                     
                     HMODULE hCrypt32 = this->pLoadLibraryA(OBFUSCATE_STRING("crypt32.dll").c_str());
                     if (!hCrypt32) {
                          printf("WARNING: Failed to load crypt32.dll. CryptStringToBinary, CryptBinaryToString, CryptProtectData will be unavailable.\n");
                          return;
                     }
+                    m_crypt32.reset(hCrypt32, FreeLibrary);
 
                     pCryptAcquireContextA       =       reinterpret_cast<CryptAcquireContextA_t>(STEALTH_API_OBFSTR("advapi32.dll", "CryptAcquireContextA"));
                     pCryptReleaseContext        =       reinterpret_cast<CryptReleaseContext_t>(STEALTH_API_OBFSTR("advapi32.dll", "CryptReleaseContext"));

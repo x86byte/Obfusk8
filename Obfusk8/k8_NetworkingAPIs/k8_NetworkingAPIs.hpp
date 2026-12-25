@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include <memory>
 #include <wininet.h>
 #include "../Instrumentation/materialization/state/Obfusk8Core.hpp"
 
@@ -77,11 +78,16 @@ namespace k8_NetworkingAPIs
                 resolveAPIs();
             }
 
+            NetworkingAPI(const NetworkingAPI&) = default;
+            NetworkingAPI& operator=(const NetworkingAPI&) = default;
+
             bool IsInitialized() const {
                 return m_initialized;
             }
 
         private:
+            std::shared_ptr<void> m_wininet;
+
             void resolveAPIs()
             {
                 pLoadLibraryA = reinterpret_cast<LoadLibraryA_t>(
@@ -99,6 +105,7 @@ namespace k8_NetworkingAPIs
                 if (!hWinINet) {
                     return;
                 }
+                m_wininet.reset(hWinINet, FreeLibrary);
 
                 pHttpQueryInfoA             =       reinterpret_cast<HttpQueryInfoA_t>(STEALTH_API_OBFSTR("wininet.dll", "HttpQueryInfoA"));
                 pHttpSendRequestExA         =       reinterpret_cast<HttpSendRequestExA_t>(STEALTH_API_OBFSTR("wininet.dll", "HttpSendRequestExA"));

@@ -1,6 +1,7 @@
  #pragma once
 
 #include <windows.h>
+#include <memory>
 #include <iostream>
 #include "../Instrumentation/materialization/state/Obfusk8Core.hpp"
 #include <cstdio>
@@ -49,11 +50,16 @@ namespace RegistryAPIs
 		        resolveAPIs();
 		    }
 
+		    RegistryAPI(const RegistryAPI&) = default;
+		    RegistryAPI& operator=(const RegistryAPI&) = default;
+
 		    bool IsInitialized() const {
 		        return m_initialized;
 		    }
 
 		private:
+		    std::shared_ptr<void> m_advapi32;
+
 		    void 
 		    resolveAPIs() 
 		    {
@@ -75,7 +81,9 @@ namespace RegistryAPIs
 		        HMODULE hAdvApi32 = pLoadLibraryA(OBFUSCATE_STRING("advapi32.dll").c_str());
 		        if (!hAdvApi32) {
 		            cout << OBFUSCATE_STRING("CRITICAL: Failed to load advapi32.dll for RegistryAPI. Error: ").c_str() << pGetLastError();
+		            return;
 		        }
+		        m_advapi32.reset(hAdvApi32, FreeLibrary);
 
 		        // cout << OBFUSCATE_STRING"advapi32.dll loaded successfully for RegistryAPI, handle:").c_str() << hAdvApi32;
 
