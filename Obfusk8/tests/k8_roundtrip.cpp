@@ -177,8 +177,24 @@ static void check_mba()
     check(product == 6u && calls == 1, "mba evaluates unary operands 1x");
 }
 
+static int factory_zero();
+static int factory_sub(int, int);
+
+K8_FUNC_FACTORY(int, factory_zero, (), 1, { return 7; })
+K8_FUNC_FACTORY(int, factory_sub, (int x, int y), 2, { return x - y; })
+K8_FUNC_FACTORY(void, factory_inc, (int& x), 1, { ++x; })
+
+static_assert(std::is_same_v<decltype(factory_zero), int()>);
+static_assert(std::is_same_v<decltype(factory_sub), int(int, int)>);
+static_assert(std::is_same_v<decltype(factory_inc), void(int&)>);
+static_assert(std::is_same_v<decltype(&factory_sub), int (*)(int, int)>);
+
 int main()
 {
+    int value = factory_zero();
+    factory_inc(value);
+    check(value == 8 && factory_sub(value, 3) == 5, "factory arguments");
+
     // le calls
     check_mba();
     check_block_roundtrip(k8_identity::BUILD_HASH, 0xA1, 0x22, 0x63, 0xD4);

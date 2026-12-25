@@ -836,9 +836,9 @@ NOOPT
 
         #define K8_FUNC_FACTORY(ret_type, func_name, params, depth, body) \
             namespace CONCAT(_k8ff_ns_, func_name){ \
-                K8_NOINLINE static ret_type _core params{body} \
                 template<unsigned int SEED, int D> struct _L{ \
-                    K8_NOINLINE static ret_type run params{ \
+                    template<class F> \
+                    K8_NOINLINE static ret_type run(const F& fn){ \
                         constexpr unsigned int _rot = (K8_SC<SEED,0x1Fu>::value&0x1Fu)+1u; \
                         volatile unsigned int _jk = K8_SC<SEED,0xABCDEF01u>::value \
                             ^(unsigned)_obf_global_opaque_seed; \
@@ -846,23 +846,24 @@ NOOPT
                         _obf_global_opaque_seed = OBF_MBA_XOR( \
                             _obf_global_opaque_seed, (int)_jk ^ (int)__LINE__); \
                         (void)_jk; \
-                        typedef ret_type(*_nfp_t)params; \
+                        using _nfp_t = ret_type(*)(const F&); \
                         volatile _nfp_t _nf = _L<K8_XS32<SEED>::value,D-1>::run; \
                         uintptr_t _k=(uintptr_t)K8_SC<SEED, 0xFEED0000u>::value \
                                     ^(uintptr_t)_AddressOfReturnAddress(); \
                         _nf = (_nfp_t)((uintptr_t)_nf ^ _k); \
                         _nf = (_nfp_t)((uintptr_t)_nf ^ _k); \
-                        return _nf params; \
+                        return _nf(fn); \
                     } \
                 }; \
                 template<unsigned int SEED> struct _L<SEED,0>{ \
-                    K8_NOINLINE static ret_type run params{return _core params;} \
+                    template<class F> \
+                    K8_NOINLINE static ret_type run(const F& fn){return fn();} \
                 }; \
             } \
             K8_NOINLINE static ret_type func_name params{ \
                 return CONCAT(_k8ff_ns_,func_name)::_L< \
                     (unsigned int)(__LINE__*0x9E3779B1u)^0xDEADBEEFu, \
-                    depth>::run params; \
+                    depth>::run([&]() -> ret_type {body}); \
             }
 
         #define K8_STD_FUNC_BB_IMPL(body, _id) \
