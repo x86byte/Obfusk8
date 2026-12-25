@@ -247,3 +247,22 @@ int main()
     std::printf("k8 self-test failures=%d\n", failures);
     return failures ? 1 : 0;
 }
+
+// braces don't give labels their own scope
+[[maybe_unused]] static void check_repeated_flow_macros()
+{
+    OBF_BOGUS_FLOW_LABYRINTH();
+    OBF_BOGUS_FLOW_LABYRINTH();
+    OBF_BOGUS_FLOW_GRID();
+    OBF_BOGUS_FLOW_GRID();
+    OBF_BOGUS_FLOW_SCRAMBLE();
+    OBF_BOGUS_FLOW_SCRAMBLE();
+    OBF_BOGUS_FLOW_STORM();
+    OBF_BOGUS_FLOW_STORM();
+    OBF_BOGUS_FLOW_VORTEX();
+    OBF_BOGUS_FLOW_VORTEX();
+    OBF_BOGUS_FLOW_WEAVER();
+    OBF_BOGUS_FLOW_WEAVER();
+    OBF_BOGUS_FLOW_CYCLONE();
+    OBF_BOGUS_FLOW_CYCLONE();
+}
