@@ -15,10 +15,6 @@
     #pragma clang diagnostic ignored "-Wunused-variable"
 #endif
 
-// boring warning called C4325
-#pragma warning(push)
-#pragma warning(disable:4325)
-
 #include <windows.h>
 #include <string>
 #include <type_traits>
@@ -129,7 +125,6 @@
 // ------------------------------------------------
 #pragma endregion NT_STRUCTURES
 
-#pragma warning(pop)
 #ifdef __clang__
     #pragma clang diagnostic pop
 #endif
