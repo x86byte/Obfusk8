@@ -1,4 +1,4 @@
-# Build the demo and the self-test harness, then run both local checks.
+# Build the demo, the self-test harness and the hello world example.
 #
 # The build happens in the system temp directory so a test run never modifies
 # the working tree. Set K8_VCVARS to an explicit vcvars64.bat path if the
@@ -9,6 +9,7 @@ $ErrorActionPreference = "Stop"
 $obfusk8 = Split-Path -Parent $PSScriptRoot
 $transform = Join-Path $obfusk8 "Instrumentation\materialization\transform"
 $roundtrip = Join-Path $PSScriptRoot "k8_roundtrip.cpp"
+$hello = Join-Path $obfusk8 "EXAMPLES\hello_world.cpp"
 $main = Join-Path $obfusk8 "_MAIN\main.cpp"
 $build = Join-Path $env:TEMP "obfusk8_selftest"
 
@@ -76,6 +77,8 @@ $roundtrip_exe = Join-Path $build "k8_roundtrip.exe"
 $hardened_exe = Join-Path $build "Obfusk8_hardened.exe"
 $roundtrip_obj = Join-Path $build "k8_roundtrip.obj"
 $main_obj = Join-Path $build "main.obj"
+$hello_exe = Join-Path $build "hello_world.exe"
+$hello_obj = Join-Path $build "hello_world.obj"
 
 Push-Location $build
 try {
@@ -84,6 +87,9 @@ try {
 
     Write-Host "building $hardened_exe"
     Invoke-Cl "/nologo /std:c++17 /EHsc /utf-8 `"$main`" /Fe:`"$hardened_exe`" /Fo:`"$main_obj`""
+
+    Write-Host "building $hello_exe"
+    Invoke-Cl "/nologo /std:c++17 /EHsc /utf-8 `"$hello`" /Fe:`"$hello_exe`" /Fo:`"$hello_obj`""
 } finally {
     Pop-Location
 }
@@ -91,6 +97,13 @@ try {
 Write-Host "running block and literal self-tests"
 & $roundtrip_exe
 if ($LASTEXITCODE -ne 0) { throw "k8_roundtrip failed" }
+
+Write-Host "checking hello world output and exit code"
+$output = & $hello_exe
+if ($LASTEXITCODE -ne 0) { throw "hello_world exited with code $LASTEXITCODE" }
+if ($output -isnot [string] -or $output -cne "hello world from Obfusk8") {
+    throw "unexpected hello_world output: $output"
+}
 
 Write-Host "running static hardening verifier"
 & $python (Join-Path $PSScriptRoot "verify_hardening.py") --target $hardened_exe
