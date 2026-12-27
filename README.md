@@ -341,6 +341,7 @@ This project, Obfusk8, is an ongoing exploration into advanced C++ obfuscation t
 ### Special Thanks
 
 - <img src="https://github.com/sadMosquito.png?size=64" width="28" height="28" alt="sadMosquito" /> [sadMosquito](https://github.com/sadMosquito): reported issues via Discord and tested the project
+- <img src="https://github.com/xqzme69.png?size=64" width="28" height="28" alt="xqzme69" /> [xqzme69](https://github.com/xqzme69): fixed embedded nulls in `OBFUSCATE_STRING`, `_main` exit code, header warning leaks, Win32 demo cleanup, API wrapper DLL lifetime, flow macro label scoping, and `K8_FUNC_FACTORY` arguments (#53–#59)
 
 #### All Contributors
 
