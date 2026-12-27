@@ -4,6 +4,7 @@
 #define OBFUSK8_K8_UTILS_HPP
 
 #ifdef __clang__
+    #pragma clang diagnostic push
     #pragma clang diagnostic ignored "-Wunknown-pragmas"
     #pragma clang diagnostic ignored "-Wmicrosoft-template"
     #pragma clang diagnostic ignored "-Winvalid-source-encoding"
@@ -13,9 +14,6 @@
     #pragma clang diagnostic ignored "-Wunused-value"
     #pragma clang diagnostic ignored "-Wunused-variable"
 #endif
-
-// boring warning called C4325
-#pragma warning(disable:4325)
 
 #include <windows.h>
 #include <string>
@@ -126,6 +124,10 @@
     };
 // ------------------------------------------------
 #pragma endregion NT_STRUCTURES
+
+#ifdef __clang__
+    #pragma clang diagnostic pop
+#endif
 
 #endif
 
